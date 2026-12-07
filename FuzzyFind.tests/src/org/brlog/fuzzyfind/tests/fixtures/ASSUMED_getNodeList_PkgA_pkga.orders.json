@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"node_nsName": "pkga.orders.sub", "node_type": "interface"},
+  {"node_nsName": "pkga.orders:createOrder", "node_type": "service", "svc_type": "flow", "node_comment": "Creates an order", "lastModified": "2024-03-01T10:00:00Z"}
+]}

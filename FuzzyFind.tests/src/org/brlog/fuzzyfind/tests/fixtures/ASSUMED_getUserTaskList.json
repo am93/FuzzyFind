@@ -1,0 +1,2 @@
+{"tasks": [{"oid": "T1", "service": "pkga.orders:createOrder", "type": "repeat", "description": "nightly"},
+           {"oid": "T2", "service": "somewhere.else:gone", "type": "once"}], "extTasks": []}

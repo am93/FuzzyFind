@@ -1,0 +1,21 @@
+FuzzyFind
+Copyright (c) FuzzyFind contributors. Licensed under the MIT License (see LICENSE).
+
+Adapted from VerticalTabs (https://github.com/fidley/VerticalTabs)
+Copyright (c) 2023 Łukasz Pęgiel, MIT License. Items copied or adapted:
+
+  - Tycho build structure (root pom.xml, target-platform / compiler / surefire / packaging configuration,
+    target definition for Eclipse 2022-09 + Orbit 2022-09 JUnit 5, p2 repository + category.xml layout,
+    feature.xml layout)                                       -> pom.xml, FuzzyFindTarget/, FuzzyFindFeature/, FuzzyFindRepository/
+  - tools/check-bytecode.sh (class file major version check)
+  - .github/workflows/build.yml (JDK 17 build workflow)
+  - BUILD.md (structure and wording of the build notes)
+  - JavaCompatibilityTest approach (class file major version assertion)
+  - .settings/org.eclipse.jdt.core.prefs (Java 17 compiler settings)
+  - Activator / plugin.xml / MANIFEST.MF conventions (no code copied)
+
+No VerticalTabs identifiers or packages (com.abapblog.*) are used.
+
+UI module (org.brlog.fuzzyfind.ui, prefs, security): the view/preference-page structure (virtual table with
+styled cell label providers, header-click sorting, debounced search, extension-point based contributions) follows the
+general patterns used in VerticalTabs (MIT). No VerticalTabs source text or identifiers were copied.

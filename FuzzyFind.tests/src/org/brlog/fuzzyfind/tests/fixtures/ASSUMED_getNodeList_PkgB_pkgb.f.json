@@ -1,0 +1,5 @@
+{"children": [
+  {"name": "pkgb.f:customerDoc", "type": "record"},
+  {"name": "adapterSvc", "type": "service", "svc_type": "adapter"},
+  {"name": "pkgb.f:poSchema", "type": "xmlSchema"}
+]}

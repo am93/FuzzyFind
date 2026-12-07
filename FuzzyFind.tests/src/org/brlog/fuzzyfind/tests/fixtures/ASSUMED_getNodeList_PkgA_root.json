@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"node_nsName": "pkga.util", "node_type": "interface", "node_pkg": "PkgA"},
+  {"node_nsName": "pkga.orders", "node_type": "interface", "node_pkg": "PkgA"}
+]}

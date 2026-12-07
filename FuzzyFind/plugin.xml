@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+   <extension-point id="artifactOpener" name="Artifact Opener" schema="schema/artifactOpener.exsd"/>
+   <extension point="org.eclipse.ui.views">
+      <category
+            id="org.brlog.fuzzyfind.category"
+            name="FuzzyFind">
+      </category>
+      <view
+            category="org.brlog.fuzzyfind.category"
+            class="org.brlog.fuzzyfind.ui.FuzzyFindView"
+            icon="icons/service.png"
+            id="org.brlog.fuzzyfind.ui.FuzzyFindView"
+            name="FuzzyFind"
+            restorable="true">
+      </view>
+   </extension>
+   <extension point="org.eclipse.ui.preferencePages">
+      <page
+            class="org.brlog.fuzzyfind.ui.FuzzyFindPreferencePage"
+            id="org.brlog.fuzzyfind.ui.preferences"
+            name="FuzzyFind">
+      </page>
+      <page
+            category="org.brlog.fuzzyfind.ui.preferences"
+            class="org.brlog.fuzzyfind.ui.ServersPreferencePage"
+            id="org.brlog.fuzzyfind.ui.servers"
+            name="Servers">
+      </page>
+      <page
+            category="org.brlog.fuzzyfind.ui.preferences"
+            class="org.brlog.fuzzyfind.ui.CachePreferencePage"
+            id="org.brlog.fuzzyfind.ui.cache"
+            name="Cache">
+      </page>
+   </extension>
+   <extension point="org.eclipse.core.runtime.preferences">
+      <initializer class="org.brlog.fuzzyfind.prefs.PreferenceInitializer"/>
+   </extension>
+</plugin>

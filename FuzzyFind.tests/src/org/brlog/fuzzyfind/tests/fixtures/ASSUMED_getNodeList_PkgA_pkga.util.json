@@ -1,0 +1,8 @@
+{"nodeList": [
+  {"node_nsName": "pkga.util:trimString", "node_type": "service", "svc_type": "flow", "node_comment": "Trims a string"},
+  {"node_nsName": "pkga.util:hash", "node_type": "service", "svc_type": "java"},
+  {"node_nsName": "pkga.util:addressDoc", "node_type": "record"},
+  {"node_nsName": "pkga.util:orderTrigger", "node_type": "trigger"},
+  {"node_nsName": "pkga.util:dbConn", "node_type": "adapterConnection"},
+  {"node_nsName": "pkga.util:weird", "node_type": "someFutureKind"}
+]}

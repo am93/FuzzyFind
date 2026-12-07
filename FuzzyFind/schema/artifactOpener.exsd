@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<schema targetNamespace="org.brlog.fuzzyfind" xmlns="http://www.w3.org/2001/XMLSchema">
+   <annotation>
+      <appinfo>
+         <meta.schema plugin="org.brlog.fuzzyfind" id="artifactOpener" name="Artifact Opener"/>
+      </appinfo>
+      <documentation>
+         Contributes an opener that can navigate to an Integration Server artifact (for example in a Designer plug-in).
+         FuzzyFind itself has no verified way to open artifacts; without a contribution the view reports that opening
+         is not available.
+      </documentation>
+   </annotation>
+
+   <element name="extension">
+      <complexType>
+         <sequence>
+            <element ref="opener" minOccurs="1" maxOccurs="unbounded"/>
+         </sequence>
+         <attribute name="point" type="string" use="required"/>
+         <attribute name="id" type="string"/>
+         <attribute name="name" type="string"/>
+      </complexType>
+   </element>
+
+   <element name="opener">
+      <complexType>
+         <attribute name="class" type="string" use="required">
+            <annotation>
+               <documentation>Implementation of org.brlog.fuzzyfind.ui.open.ArtifactOpener (public, no-argument constructor).</documentation>
+               <appinfo>
+                  <meta.attribute kind="java" basedOn=":org.brlog.fuzzyfind.ui.open.ArtifactOpener"/>
+               </appinfo>
+            </annotation>
+         </attribute>
+         <attribute name="types" type="string">
+            <annotation>
+               <documentation>Comma separated artifact type ids (for example service.flow,document.type) this opener handles. Empty or * means all types.</documentation>
+            </annotation>
+         </attribute>
+      </complexType>
+   </element>
+</schema>
