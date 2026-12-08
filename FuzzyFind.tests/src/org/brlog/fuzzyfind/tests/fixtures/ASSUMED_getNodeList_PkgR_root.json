@@ -1,0 +1,5 @@
+{"nodeList": [
+  {"node_nsName": "acme", "node_type": "interface", "node_pkg": "PkgR"},
+  {"node_nsName": "util", "node_type": "interface", "node_pkg": "PkgR"},
+  {"node_nsName": "util:rootLevel", "node_type": "service", "svc_type": "flow", "node_pkg": "PkgR"}
+]}

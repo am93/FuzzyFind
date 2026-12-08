@@ -29,6 +29,14 @@ public interface ScanService {
 	/** Report of the scan that produced the current index generation (survives restarts), if an index exists. */
 	Optional<ScanReport> lastSuccessfulScan(String profileId);
 
+	/**
+	 * Request trace (service, parameters, HTTP status, size, time, short body samples; no credentials) of the most
+	 * recent scan of the profile in this session, also for failed scans; empty if none ran.
+	 */
+	default Optional<String> lastScanTrace(String profileId) {
+		return Optional.empty();
+	}
+
 	void addListener(ScanListener listener);
 
 	void removeListener(ScanListener listener);

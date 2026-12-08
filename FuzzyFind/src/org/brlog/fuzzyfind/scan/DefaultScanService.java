@@ -120,6 +120,11 @@ public final class DefaultScanService implements ScanService {
 	}
 
 	@Override
+	public Optional<String> lastScanTrace(String profileId) {
+		return runner.lastTrace(profileId);
+	}
+
+	@Override
 	public void addListener(ScanListener listener) {
 		if (listener != null) {
 			listeners.add(listener);

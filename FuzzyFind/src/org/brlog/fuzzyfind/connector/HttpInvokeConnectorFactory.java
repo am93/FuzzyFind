@@ -12,4 +12,11 @@ public final class HttpInvokeConnectorFactory implements IsConnectorFactory {
 	public IsConnector create(ServerProfile profile, CredentialsProvider credentials) {
 		return new HttpInvokeConnector(profile, credentials);
 	}
+
+	@Override
+	public IsConnector create(ServerProfile profile, CredentialsProvider credentials, ScanTrace trace) {
+		HttpInvokeConnector c = new HttpInvokeConnector(profile, credentials);
+		c.setTrace(trace);
+		return c;
+	}
 }

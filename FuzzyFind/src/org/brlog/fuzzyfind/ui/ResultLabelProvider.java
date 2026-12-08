@@ -51,8 +51,12 @@ final class ResultLabelProvider extends StyledCellLabelProvider {
 				ranges = HighlightRanges.forField(s.matchRanges(), MatchField.PACKAGE, text.length(), 0);
 			}
 			break;
-		case NAMESPACE:
-			text = r.namespace();
+		case PATH:
+			text = ArtifactFormat.pathCell(r);
+			if (highlight) {
+				ranges = HighlightRanges.forPath(s.matchRanges(), r.id().qualifiedName(),
+						ArtifactFormat.namespaceOf(r), text);
+			}
 			break;
 		case DESCRIPTION:
 		default:
@@ -78,6 +82,6 @@ final class ResultLabelProvider extends StyledCellLabelProvider {
 	@Override
 	public String getToolTipText(Object element) {
 		ScoredArtifact s = (ScoredArtifact) element;
-		return s.record().id().packageName() + "/" + s.record().id().qualifiedName(); //$NON-NLS-1$
+		return ArtifactFormat.tooltip(s.record());
 	}
 }

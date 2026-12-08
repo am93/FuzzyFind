@@ -21,9 +21,44 @@ public final class ArtifactFormat {
 		return r.id().qualifiedName();
 	}
 
-	/** {@code package/namespace:name}; folders (no colon) give {@code package/namespace}. */
+	/**
+	 * Folder path of the item inside its package with '/' separators ({@code a.b.c:svc} gives {@code a/b/c});
+	 * empty for an item at the package root. Never contains the item name.
+	 */
+	public static String relativePath(ArtifactRecord r) {
+		String ns = namespaceOf(r);
+		return ns.replace('.', '/');
+	}
+
+	/** Dotted namespace of the item: the record's namespace, else its parent folder, else the part before ':'. */
+	public static String namespaceOf(ArtifactRecord r) {
+		if (!r.namespace().isEmpty()) {
+			return r.namespace();
+		}
+		if (!r.parentFolder().isEmpty()) {
+			return r.parentFolder();
+		}
+		String qn = r.id().qualifiedName();
+		int colon = qn.indexOf(':');
+		return colon > 0 ? qn.substring(0, colon) : "";
+	}
+
+	/** Text of the Path column: the relative path, or {@code /} for items at the package root. */
+	public static String pathCell(ArtifactRecord r) {
+		String p = relativePath(r);
+		return p.isEmpty() ? "/" : p; //$NON-NLS-1$
+	}
+
+	/** {@code relative/path/name}; just the name for an item at the package root. */
 	public static String copyPath(ArtifactRecord r) {
-		return r.id().packageName() + "/" + r.id().qualifiedName(); //$NON-NLS-1$
+		String p = relativePath(r);
+		return p.isEmpty() ? r.displayName() : p + "/" + r.displayName(); //$NON-NLS-1$
+	}
+
+	/** Multi-line tooltip of a result row. */
+	public static String tooltip(ArtifactRecord r) {
+		return "Package: " + r.id().packageName() + "\nType: " + typeLabel(r) + "\nPath: " + copyPath(r) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				+ "\nQualified name: " + qualifiedName(r); //$NON-NLS-1$
 	}
 
 	public static String typeLabel(ArtifactRecord r) {
@@ -42,10 +77,11 @@ public final class ArtifactFormat {
 	/** Label/value lines with all indexed metadata. */
 	public static List<String[]> details(ArtifactRecord r, ZoneId zone) {
 		List<String[]> l = new ArrayList<>();
-		l.add(new String[] { "Name", r.displayName() }); //$NON-NLS-1$
-		l.add(new String[] { "Qualified name", r.id().qualifiedName() }); //$NON-NLS-1$
-		l.add(new String[] { "Type", r.type().displayName() + " (" + r.type().id() + ")" }); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 		l.add(new String[] { "Package", r.id().packageName() }); //$NON-NLS-1$
+		l.add(new String[] { "Type", r.type().displayName() + " (" + r.type().id() + ")" }); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		l.add(new String[] { "Name", r.displayName() }); //$NON-NLS-1$
+		l.add(new String[] { "Path", pathCell(r) }); //$NON-NLS-1$
+		l.add(new String[] { "Qualified name", r.id().qualifiedName() }); //$NON-NLS-1$
 		l.add(new String[] { "Namespace", r.namespace() }); //$NON-NLS-1$
 		l.add(new String[] { "Parent folder", r.parentFolder() }); //$NON-NLS-1$
 		l.add(new String[] { "Description", r.description() }); //$NON-NLS-1$

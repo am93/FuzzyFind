@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"node_nsName": "acme.orders", "node_type": "interface", "node_pkg": "PkgR"},
+  {"node_nsName": "acme:ping", "node_type": "service", "svc_type": "java", "node_pkg": "PkgR"}
+]}

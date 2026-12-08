@@ -41,7 +41,7 @@ against them and they change only by agreement with the lead.
 
 ## Security and safety rules
 
-- Read-only: every request passes `ReadOnlyServiceAllowlist.requireAllowed(...)`. The list holds exactly six read-only
+- Read-only: every request passes `ReadOnlyServiceAllowlist.requireAllowed(...)`. The list holds exactly seven read-only
   services (see IS-API.md), is a compile-time constant, and has no runtime or preference extension.
 - Passwords never live in `ServerProfile`, index, preferences or logs. `CredentialsProvider` supplies a `char[]` per request
   (caller zeroes it); storage is Eclipse secure storage (`org.eclipse.equinox.security`).

@@ -37,11 +37,34 @@ public interface IsConnector extends AutoCloseable {
 	 *
 	 * @param namespace dotted folder namespace; empty string for the package root
 	 * @return folder records have type {@code ArtifactType.FOLDER} and a qualified name equal to their dotted
-	 *         namespace; leaf records use {@code ns:name}. Never null.
+	 *         namespace (used for traversal only; folders are not indexed); leaf records use {@code ns:name}. Never
+	 *         null.
 	 * @throws ConnectorException on failure; FORBIDDEN means "skip this node", AUTH/TLS/NETWORK abort
 	 */
 	List<ArtifactRecord> listChildren(String packageName, String namespace, CancellationToken cancel)
 			throws ConnectorException;
+
+	/**
+	 * Like {@link #listChildren} but lets the caller choose the spelling sent as the folder parameter and returns a
+	 * digest of the raw answer. Children are always resolved against {@code namespace} (the folder's own fully
+	 * qualified dotted name without package prefix); {@code requestInterface} is only what goes on the wire. The
+	 * default implementation ignores the spelling and has no digest.
+	 */
+	default NodeListing listNodes(String packageName, String requestInterface, String namespace,
+			CancellationToken cancel) throws ConnectorException {
+		return new NodeListing(listChildren(packageName, namespace, cancel), null);
+	}
+
+	/**
+	 * FALLBACK: fully qualified names ({@code a.b:svc}) of the services of a package in one call (read-only
+	 * {@code wm.server.packages:packageInfo}); only services, no folders and no other node types.
+	 *
+	 * @throws ConnectorException UNSUPPORTED by default
+	 */
+	default List<String> listPackageServices(String packageName, CancellationToken cancel) throws ConnectorException {
+		throw new ConnectorException(ConnectorException.ErrorKind.UNSUPPORTED,
+				"Listing a whole package is not supported by this connector");
+	}
 
 	/**
 	 * Optional detail lookup for one node (e.g. description, last modified, signature info) used to enrich a record.

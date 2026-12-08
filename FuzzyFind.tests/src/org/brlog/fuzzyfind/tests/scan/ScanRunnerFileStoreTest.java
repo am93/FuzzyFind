@@ -96,20 +96,19 @@ class ScanRunnerFileStoreTest {
 	@Test
 	void partialPackageDropsDeletedLeafInReadableFolderAndKeepsForbiddenSubtree() throws Exception {
 		assertEquals(ScanStatus.SUCCESS, scan(world(true, true, false)).status());
-		assertEquals(Set.of("PkgA/a", "PkgA/b", "PkgA/a:x", "PkgA/a:y", "PkgA/b:z", "PkgA/b.sub", "PkgA/b.sub:w"),
-				names(current()));
+		assertEquals(Set.of("PkgA/a:x", "PkgA/a:y", "PkgA/b:z", "PkgA/b.sub:w"), names(current()));
 
 		ScanReport r2 = scan(world(false, true, true)); // a:y deleted on the server, folder b now forbidden
 		assertEquals(ScanStatus.PARTIAL, r2.status(), r2.errors().toString());
 		PackageScanResult pa = r2.packageResults().get(0);
 		assertEquals(ScanStatus.PARTIAL, pa.status());
-		assertTrue(pa.message().contains("kept 3"), pa.message());
-		assertEquals(Set.of("PkgA/a", "PkgA/b", "PkgA/a:x", "PkgA/b:z", "PkgA/b.sub", "PkgA/b.sub:w"), names(current()));
+		assertTrue(pa.message().contains("kept 2"), pa.message());
+		assertEquals(Set.of("PkgA/a:x", "PkgA/b:z", "PkgA/b.sub:w"), names(current()));
 
 		// two-scan sequence continues: b readable again and z deleted -> SUCCESS, z gone, w stays
 		ScanReport r3 = scan(world(false, false, false));
 		assertEquals(ScanStatus.SUCCESS, r3.status(), r3.errors().toString());
-		assertEquals(Set.of("PkgA/a", "PkgA/b", "PkgA/a:x", "PkgA/b.sub", "PkgA/b.sub:w"), names(current()));
+		assertEquals(Set.of("PkgA/a:x", "PkgA/b.sub:w"), names(current()));
 		assertEquals(3, current().generation());
 	}
 
@@ -126,7 +125,7 @@ class ScanRunnerFileStoreTest {
 		assertEquals(ScanStatus.PARTIAL, r.status());
 		assertEquals(ScanStatus.FAILED, r.packageResults().get(0).status());
 		Set<String> n = names(current());
-		assertTrue(n.containsAll(Set.of("PkgA/a", "PkgA/a:x", "PkgA/a:y", "PkgA/b", "PkgA/b:z", "PkgA/b.sub", "PkgA/b.sub:w")), n.toString());
+		assertTrue(n.containsAll(Set.of("PkgA/a:x", "PkgA/a:y", "PkgA/b:z", "PkgA/b.sub:w")), n.toString());
 		assertTrue(n.contains("PkgB/q:new"));
 		assertFalse(n.contains("PkgB/q:old"));
 	}
@@ -149,11 +148,11 @@ class ScanRunnerFileStoreTest {
 		for (String s : new String[] { "x", "y", "z" }) {
 			c2.child("PkgA", "a", described("a:" + s, "new"));
 		}
-		// limit 3: folder a + two leaves are read, the listing of "a" is incomplete (skipped) -> old z is kept
-		ScanReport r = scan(c2, profile("h1"), new DiscoveryOptions(64, 3, 25, 3, false));
+		// limit 2 (items only): x and y are read, the listing of "a" is incomplete (skipped) -> old z is kept
+		ScanReport r = scan(c2, profile("h1"), new DiscoveryOptions(64, 2, 25, 3, false));
 		assertEquals(ScanStatus.PARTIAL, r.status());
 		IndexSnapshot s = current();
-		assertEquals(Set.of("PkgA/a", "PkgA/a:x", "PkgA/a:y", "PkgA/a:z"), names(s));
+		assertEquals(Set.of("PkgA/a:x", "PkgA/a:y", "PkgA/a:z"), names(s));
 		assertEquals("new", s.artifacts().get(new ArtifactId(P, "PkgA", "a:x")).get().description());
 		assertEquals("new", s.artifacts().get(new ArtifactId(P, "PkgA", "a:y")).get().description());
 		assertEquals("old", s.artifacts().get(new ArtifactId(P, "PkgA", "a:z")).get().description());
@@ -182,7 +181,7 @@ class ScanRunnerFileStoreTest {
 		assertEquals(ScanStatus.PARTIAL, r.status());
 		assertEquals(ScanStatus.PARTIAL, r.packageResults().get(0).status());
 		assertTrue(r.errors().stream().anyMatch(e -> e.contains("returned no artifacts")), r.errors().toString());
-		assertEquals(7, names(current()).size());
+		assertEquals(4, names(current()).size());
 	}
 
 	@Test
@@ -206,9 +205,9 @@ class ScanRunnerFileStoreTest {
 		}
 		ScanReport r = scan(c2);
 		assertEquals(ScanStatus.PARTIAL, r.status());
-		assertTrue(r.errors().stream().anyMatch(e -> e.contains("dropped from 151 to")), r.errors().toString());
+		assertTrue(r.errors().stream().anyMatch(e -> e.contains("dropped from 150 to")), r.errors().toString());
 		IndexSnapshot s = current();
-		assertEquals(151, names(s).size());
+		assertEquals(150, names(s).size());
 		assertEquals("fresh", s.artifacts().get(new ArtifactId(P, "PkgA", "a:s3")).get().description());
 	}
 
@@ -219,14 +218,14 @@ class ScanRunnerFileStoreTest {
 		c1.child("PkgB", "", "b", ArtifactType.FOLDER).child("PkgB", "b", "b:x", ArtifactType.SERVICE_FLOW);
 		c1.child("PkgC", "", "c", ArtifactType.FOLDER).child("PkgC", "c", "c:x", ArtifactType.SERVICE_FLOW);
 		assertEquals(ScanStatus.SUCCESS, scan(c1).status());
-		assertEquals(6, names(current()).size());
+		assertEquals(3, names(current()).size());
 
-		ScanReport r = scan(c1, profile("h1"), DiscoveryOptions.defaults().withEnrichment(false).withMaxTotalArtifacts(3));
+		ScanReport r = scan(c1, profile("h1"), DiscoveryOptions.defaults().withEnrichment(false).withMaxTotalArtifacts(2));
 		assertEquals(ScanStatus.PARTIAL, r.status(), r.errors().toString());
-		assertTrue(r.errors().stream().anyMatch(e -> e.contains("Total artifact limit of 3")), r.errors().toString());
+		assertTrue(r.errors().stream().anyMatch(e -> e.contains("Total artifact limit of 2")), r.errors().toString());
 		assertEquals(ScanStatus.FAILED, r.packageResults().get(2).status());
-		assertTrue(r.packageResults().get(2).message().contains("kept 2"), r.packageResults().get(2).message());
-		assertEquals(6, names(current()).size()); // nothing lost: B/C came from the previous index
+		assertTrue(r.packageResults().get(2).message().contains("kept 1"), r.packageResults().get(2).message());
+		assertEquals(3, names(current()).size()); // nothing lost: B/C came from the previous index
 	}
 
 	@Test
@@ -243,7 +242,7 @@ class ScanRunnerFileStoreTest {
 		ScanReport r = scan(c2, profile("NewHost"), DiscoveryOptions.defaults().withEnrichment(false));
 		assertEquals(ScanStatus.PARTIAL, r.status());
 		assertTrue(r.errors().stream().anyMatch(e -> e.contains("different server address")), r.errors().toString());
-		assertEquals(Set.of("PkgA/a", "PkgA/a:x"), names(current()));
+		assertEquals(Set.of("PkgA/a:x"), names(current()));
 		assertEquals("http://newhost:5555", current().report().get().serverFingerprint());
 
 		// the same server again: carry-over works as before

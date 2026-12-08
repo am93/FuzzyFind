@@ -24,7 +24,7 @@ class ReadOnlyServiceAllowlistTest {
 	void containsExactlyTheReviewedReadOnlyNames() {
 		Set<String> expected = new TreeSet<>(Arrays.asList("pub.scheduler:getUserTaskList",
 				"wm.art.admin.connection:listAllResources", "wm.server.ns:getNode", "wm.server.ns:getNodeList",
-				"wm.server.packages:packageList", "wm.server.triggers:getTriggerReport"));
+				"wm.server.packages:packageInfo", "wm.server.packages:packageList", "wm.server.triggers:getTriggerReport"));
 		assertEquals(expected, ReadOnlyServiceAllowlist.allowedServices());
 	}
 

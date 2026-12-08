@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"node_nsName": "acme.orders.v1.impl", "node_type": "interface"},
+  {"node_nsName": "acme.orders.v1:orderSchema", "node_type": "schema"}
+]}

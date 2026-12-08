@@ -12,20 +12,22 @@ import org.brlog.fuzzyfind.model.ArtifactRecord;
 import org.brlog.fuzzyfind.model.ArtifactType;
 import org.brlog.fuzzyfind.model.PackageInfo;
 
-/** Values offered by the Type / Package / Namespace filters, derived from the LOCAL index only. */
+/** Values (folders excluded) offered by the Type / Package / Namespace filters, derived from the LOCAL index only. */
 public final class FilterOptions {
 	private final List<ArtifactType> types;
 	private final List<String> packages;
 	private final List<String> namespaces;
+	private final int itemCount;
 
-	private FilterOptions(List<ArtifactType> types, List<String> packages, List<String> namespaces) {
+	private FilterOptions(List<ArtifactType> types, List<String> packages, List<String> namespaces, int itemCount) {
 		this.types = types;
 		this.packages = packages;
 		this.namespaces = namespaces;
+		this.itemCount = itemCount;
 	}
 
 	public static FilterOptions empty() {
-		return new FilterOptions(List.of(), List.of(), List.of());
+		return new FilterOptions(List.of(), List.of(), List.of(), 0);
 	}
 
 	/** One pass over the index; top-level namespace segments are offered, deeper ones are typed by hand. */
@@ -36,7 +38,12 @@ public final class FilterOptions {
 		for (PackageInfo p : index.packages()) {
 			packages.add(p.name());
 		}
+		int items = 0;
 		for (ArtifactRecord r : index) {
+			if (!ItemFilter.isItem(r)) {
+				continue; // folders are not items: no type choice, no namespace choice, not counted
+			}
+			items++;
 			types.putIfAbsent(r.type().id(), r.type());
 			packages.add(r.id().packageName());
 			String n = r.namespace();
@@ -48,7 +55,12 @@ public final class FilterOptions {
 		List<ArtifactType> tl = new ArrayList<>(types.values());
 		tl.sort((a, b) -> a.displayName().compareToIgnoreCase(b.displayName()));
 		return new FilterOptions(Collections.unmodifiableList(tl), Collections.unmodifiableList(new ArrayList<>(packages)),
-				Collections.unmodifiableList(new ArrayList<>(ns)));
+				Collections.unmodifiableList(new ArrayList<>(ns)), items);
+	}
+
+	/** Number of indexed items (folders excluded). */
+	public int itemCount() {
+		return itemCount;
 	}
 
 	public List<ArtifactType> types() {

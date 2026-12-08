@@ -1,0 +1,5 @@
+{"nodeList": [
+  {"node_nsName": "acme.orders.v1.impl:doIt", "node_type": "service", "svc_type": "java"},
+  {"node_nsName": "acme.orders.v1.impl:orderTrg", "node_type": "trigger"},
+  {"node_nsName": "acme.orders.v1.impl:dbConn", "node_type": "adapterConnection"}
+]}

@@ -26,6 +26,7 @@ public final class ReadOnlyServiceAllowlist {
 			"wm.art.admin.connection:listAllResources",
 			"wm.server.ns:getNode",
 			"wm.server.ns:getNodeList",
+			"wm.server.packages:packageInfo",
 			"wm.server.packages:packageList",
 			"wm.server.triggers:getTriggerReport")));
 

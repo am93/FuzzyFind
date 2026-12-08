@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"name": "svc", "package": "PkgD", "nodeType": "service", "svcType": "flow", "svcSubType": "default"},
+  {"name": "adapterSvc", "package": "PkgD", "nodeType": "service", "svcType": "adapter", "svcSubType": "default"}
+]}

@@ -9,4 +9,9 @@ public interface IsConnectorFactory {
 	 *                    connector's lifetime
 	 */
 	IsConnector create(ServerProfile profile, CredentialsProvider credentials);
+
+	/** Same, additionally recording every request into {@code trace} (may be null). Default: no tracing. */
+	default IsConnector create(ServerProfile profile, CredentialsProvider credentials, ScanTrace trace) {
+		return create(profile, credentials);
+	}
 }

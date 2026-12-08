@@ -59,6 +59,11 @@ sorted in natural `ArtifactRecord` order on load (cheap, input is mostly sorted 
 
 Unknown artifact type ids round-trip through `ArtifactType.of`.
 
+Records are ITEMS only: scans no longer write `folder` records (folders are traversal-only). Each record carries package,
+type, name, qualified name, namespace (dotted folder path relative to the package root) and the description when the
+server provided one. The format itself is unchanged (version 1); `folder` records of indexes written by older builds still
+load, are never carried over into a new generation and disappear with the next scan.
+
 ## Migration
 
 `IndexMigrator`s are passed to the three-argument constructor. A generation with an older version and a complete

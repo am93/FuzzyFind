@@ -4,7 +4,7 @@
 
   <groupId>org.brlog.fuzzyfind</groupId>
   <artifactId>org.brlog.fuzzyfind.parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.2.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>FuzzyFind - Parent</name>
   <!-- Build requirements: JDK 17 (or older than 21) and Apache Maven 3.9.x.
@@ -60,7 +60,7 @@
             <artifact>
               <groupId>org.brlog.fuzzyfind</groupId>
               <artifactId>org.brlog.fuzzyfind.target</artifactId>
-              <version>0.1.0-SNAPSHOT</version>
+              <version>0.2.0-SNAPSHOT</version>
             </artifact>
           </target>
           <environments>

@@ -102,7 +102,7 @@ class ScanRunnerMockServerTest {
 		assertEquals(1, store.commits);
 		try (IndexSnapshot s = store.openCurrent().get()) {
 			assertEquals(1, s.generation());
-			assertEquals(16, s.artifacts().size(), names(s).toString());
+			assertEquals(12, s.artifacts().size(), names(s).toString()); // items only: folders are not indexed
 			assertEquals(4, s.artifacts().packages().size());
 			assertTrue(s.report().isPresent());
 			ArtifactRecord trg = s.artifacts().get(new ArtifactId("s1", "PkgA", "pkga.util:orderTrigger")).get();
@@ -147,11 +147,11 @@ class ScanRunnerMockServerTest {
 		assertEquals(ScanStatus.PARTIAL, r.status());
 		PackageScanResult b = r.packageResults().stream().filter(p -> p.packageName().equals("PkgB")).findFirst().get();
 		assertEquals(ScanStatus.FAILED, b.status());
-		assertTrue(b.message().contains("kept 4"), b.message());
+		assertTrue(b.message().contains("kept 3"), b.message());
 		assertEquals(2, store.commits);
 		try (IndexSnapshot s = store.openCurrent().get()) {
 			assertEquals(2, s.generation());
-			assertEquals(16, s.artifacts().size());
+			assertEquals(12, s.artifacts().size());
 			assertTrue(s.artifacts().get(new ArtifactId("s1", "PkgB", "pkgb.f:customerDoc")).isPresent());
 		}
 	}
@@ -165,7 +165,7 @@ class ScanRunnerMockServerTest {
 		try (IndexSnapshot s = store.openCurrent().get()) {
 			assertTrue(s.artifacts().get(new ArtifactId("s1", "PkgA", "pkga.orders.sub:deepService")).isPresent());
 			assertTrue(s.artifacts().get(new ArtifactId("s1", "PkgA", "pkga.orders:createOrder")).isPresent());
-			assertEquals(16, s.artifacts().size());
+			assertEquals(12, s.artifacts().size());
 		}
 	}
 
@@ -227,10 +227,9 @@ class ScanRunnerMockServerTest {
 		ScanReport r = scan(profile());
 		assertEquals(ScanStatus.SUCCESS, r.status(), r.errors().toString());
 		try (IndexSnapshot s = store.openCurrent().get()) {
-			assertEquals(13, s.artifacts().size());
-			assertTrue(s.artifacts().get(new ArtifactId("s1", "Deep", ns + ":leaf")).isPresent());
-			ArtifactRecord f = s.artifacts().get(new ArtifactId("s1", "Deep", "d.d.d")).get();
-			assertEquals("d.d", f.parentFolder());
+			assertEquals(1, s.artifacts().size()); // 12 folders are walked but not indexed
+			ArtifactRecord leaf = s.artifacts().get(new ArtifactId("s1", "Deep", ns + ":leaf")).get();
+			assertEquals(ns, leaf.namespace());
 		}
 	}
 
@@ -259,7 +258,7 @@ class ScanRunnerMockServerTest {
 		ScanReport r1 = scan(profile());
 		assertEquals(ScanStatus.SUCCESS, r1.status());
 		IndexSnapshot first = store.openCurrent().get();
-		assertEquals(5, first.artifacts().size());
+		assertEquals(4, first.artifacts().size());
 
 		server.override(NODE_LIST, "PkgA", "a", Response.ok(MockIsServer.nodeList(
 				MockIsServer.service("a:keep", "same"), MockIsServer.service("a:change", "new text"),
@@ -268,7 +267,7 @@ class ScanRunnerMockServerTest {
 		assertEquals(ScanStatus.SUCCESS, r2.status());
 		try (IndexSnapshot second = store.openCurrent().get()) {
 			assertEquals(2, second.generation());
-			assertEquals(Set.of("PkgA/a", "PkgA/a:keep", "PkgA/a:change", "PkgA/a:newName", "PkgA/a:added"), names(second));
+			assertEquals(Set.of("PkgA/a:keep", "PkgA/a:change", "PkgA/a:newName", "PkgA/a:added"), names(second));
 			assertEquals("new text", second.artifacts().get(new ArtifactId("s1", "PkgA", "a:change")).get().description());
 			assertFalse(second.artifacts().get(new ArtifactId("s1", "PkgA", "a:gone")).isPresent());
 			assertFalse(second.artifacts().get(new ArtifactId("s1", "PkgA", "a:oldName")).isPresent());
@@ -315,7 +314,7 @@ class ScanRunnerMockServerTest {
 		ScanReport r = scan(profile());
 		assertEquals(ScanStatus.PARTIAL, r.status(), r.errors().toString());
 		try (IndexSnapshot s = store.openCurrent().get()) {
-			assertEquals(Set.of("Ign/a", "Ign/b", "Ign/a:svc"), names(s));
+			assertEquals(Set.of("Ign/a:svc"), names(s));
 		}
 		long listings = server.requestLog().stream().filter(l -> l.contains("getNodeList")).count();
 		assertTrue(listings <= 3, "one root listing plus one per folder, not a deep walk: " + listings);
@@ -333,6 +332,6 @@ class ScanRunnerMockServerTest {
 		server.override(NODE_LIST, null, null, Response.ok("{\"message\":\"session expired\"}"));
 		assertEquals(ScanStatus.FAILED, scan(profile("PkgExcluded")).status());
 		assertEquals(1, store.commits);
-		assertEquals(16, store.openCurrent().get().artifacts().size());
+		assertEquals(12, store.openCurrent().get().artifacts().size());
 	}
 }

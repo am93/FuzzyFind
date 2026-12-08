@@ -37,21 +37,64 @@ adapterConnection, adapterNotification; anything else -> UNKNOWN. A6 comment und
 last modified under `lastModified|node_lastmodified|modified|timestamp|lastChanged` (epoch seconds, millis or ISO-8601).
 A7 error documents: `$error` (or a string `error` without list keys); wording about access/permission/ACL/authoriz/denied ->
 FORBIDDEN, else PROTOCOL. A8-A10 trigger report, adapter connection list (`resourceDomainValues[].values[]`), scheduler
-(`tasks|extTasks`) shapes. A11 relative names are joined to the listed namespace. A12 a syntactically valid body of unknown shape (a non-empty
+(`tasks|extTasks`) shapes. A11 relative names are joined to the listed namespace (a short child name is joined as `parent.name` for folders and
+`parent:name` for leaves unless it already starts with `parent.`; a value from a fully-qualified key such as `node_nsName`
+that contains a dot is trusted as is; a short child named exactly like its parent is a child, not the parent itself).
+A12 a syntactically valid body of unknown shape (a non-empty
 object without any known list key, a JSON scalar; typical for proxy or login pages that answer 200) is a PROTOCOL error,
-never an empty list; only `{}`, `[]` and an explicit empty list mean "nothing here". Guard against servers that ignore
-the `interface` parameter: a folder listing identical (kind + short names, two or more entries) to the listing of one of
-its ancestors is not descended into; the folder is recorded as unreadable and the package is PARTIAL. Also assumed: HTTP 404 for a missing service
-(mapped to UNSUPPORTED), 401 bad credentials, 403 ACL denial; UTF-8 bodies; one level per `getNodeList` call.
+never an empty list; only `{}`, `[]` and an explicit empty list mean "nothing here". Also assumed: HTTP 404 for a missing service
+(mapped to UNSUPPORTED), 401 bad credentials, 403 ACL denial; UTF-8 bodies; one level per `getNodeList` call (the walk recurses, see A13).
 
 Not done (deliberately): no per-node `getNode` calls during scans (expensive; descriptions/dates only when the listing has
 them), no paging (none found), no retries/backoff, no proxy configuration beyond the JVM default, no cluster handling
 (scheduler lists only the contacted node).
 
+### Folder recursion and the nested-contents bug (assumptions A13-A17, ALL UNVERIFIED against a real 11.1)
+
+Symptom reported on a real IS 11.1: all packages found, but only the top-level entries (mostly folders) of each package.
+`wm.server.ns:getNodeList` takes only `package` and `interface` (no recursion flag), so FuzzyFind walks the tree: one call
+per folder, passing that folder's own fully-qualified dotted name (the entry's `node_nsName`, no package prefix, no colon)
+as `interface`, down to the leaves.
+
+- A13 recursion parameter: `interface=<folder's own qualified name>`, same `package`. Root = no `interface`.
+- A14 folder = type `interface` (also `folder`, `ifc`, `namespace`, any value containing "interface" or "folder", also when
+  the type is an object such as `{"name":"interface"}`); an entry with no type at all and no ':' in its name is also treated
+  as a folder (every leaf name is `folder:name`). Every other type is an ITEM; unknown types are `UNKNOWN` with `rawType` kept.
+- A15 two field-name styles are accepted at runtime: the style of the one recursing client we know (`node_nsName`, `node_type`,
+  `svc_type`, `node_pkg`, fully qualified) and the declared WmRoot output (`name`, `package`, `nodeType`, `svcType`,
+  `svcSubType`, `LOCK_STATUS`, name possibly short). Fixtures `ASSUMED_getNodeList_PkgR_*` (runtime style, 4 levels) and
+  `ASSUMED_getNodeList_PkgD_*` (declared style) mirror them. Which style a real 11.1 uses is unverified.
+- A16 repeated-listing guard (conservative): only when the answer for a folder is byte-for-byte identical (digest of the
+  body) to that of the package root or one of its ancestors, has at least two entries, and the requested folder differs.
+  Siblings are never compared. Then the folder is requested ONCE more with its short name as `interface` (children are
+  still resolved against the full namespace); if that is still an ancestor's listing the folder is skipped and recorded
+  (package PARTIAL, "listing identical to its parent's").
+- A17 fallback `wm.server.packages:packageInfo` (input `package`, output flat `services` string[] of `a.b:svc`): used when the
+  walk of a package finds no item at all, or the guard fired. The services found there and not already walked are added
+  (type `service.other`, `source=packageInfo`, namespace derived from the name) and the package is PARTIAL with the message
+  "package contents derived from packageInfo; document types and other non-service items may be missing"; previously indexed
+  non-service items of that package are kept. If packageInfo fails, is not found (404) or adds nothing, the status is
+  unchanged; the fallback never fails a scan. One extra request is made for every package whose walk yields zero items.
+
+Folders are traversal-only: they are NOT written to the index and not counted anywhere (records read, progress,
+`ScanReport` totals). The index holds per item: package, type, name, qualified name, namespace (dotted folder path relative
+to the package root), description when available. Indexes written by older builds may still hold FOLDER records; they are
+ignored when old data is carried over and replaced by the next scan.
+
+### Scan trace (diagnostics)
+
+Every scan keeps an in-memory request trace (`connector/ScanTrace`; last scan per profile, also for failed scans; lost when
+the workbench closes): service, parameters (package/interface only), HTTP status, body bytes, elapsed ms, mapped
+item/folder counts and a body sample of at most 1500 characters for the first 6 distinct (service, parameter-names) shapes
+plus (up to 40) for answers with zero items, protocol errors and non-2xx statuses. Bodies are scrubbed
+(`CredentialScrubber`) and the word "authorization" is removed; the total is bounded to 200 KB (overflow is counted).
+View menu / results context menu **Copy scan trace** copies it. Send it to settle which assumptions above hold.
+
 ## Allowlist (`ReadOnlyServiceAllowlist`, exact names, compile-time constant)
 
 `pub.scheduler:getUserTaskList`, `wm.art.admin.connection:listAllResources`, `wm.server.ns:getNode`,
-`wm.server.ns:getNodeList`, `wm.server.packages:packageList`, `wm.server.triggers:getTriggerReport`.
+`wm.server.ns:getNodeList`, `wm.server.packages:packageInfo` (fallback listing of a package's services), `wm.server.packages:packageList`,
+`wm.server.triggers:getTriggerReport`.
 Only GET is sent. Redirects are never followed, TLS uses the JVM trust store and host name verification unchanged, the
 password `char[]` is read per request and zeroed (the derived Base64 header `String` lives until GC), responses are capped at 8 MiB. One `HttpClient` + daemon executor per connector, closed after every scan and connection test (JDK 17 has no `HttpClient.close()`; its selector thread and idle connections go away with the client object). `ReadOnlyServiceAllowlistTest` asserts that
 putNode/makeNode/deleteNode/lockNode/unLockNode/packageDelete/packageInstall etc. are denied and that no name contains a

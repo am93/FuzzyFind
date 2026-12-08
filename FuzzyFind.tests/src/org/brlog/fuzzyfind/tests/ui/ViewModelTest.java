@@ -28,6 +28,7 @@ import org.brlog.fuzzyfind.ui.model.ArtifactFormat;
 import org.brlog.fuzzyfind.ui.model.FilterOptions;
 import org.brlog.fuzzyfind.ui.model.HighlightRanges;
 import org.brlog.fuzzyfind.ui.model.IconKeys;
+import org.brlog.fuzzyfind.ui.model.ItemFilter;
 import org.brlog.fuzzyfind.ui.model.ResultColumn;
 import org.brlog.fuzzyfind.ui.model.ResultOrdering;
 import org.brlog.fuzzyfind.ui.model.StatusTextComposer;
@@ -112,12 +113,12 @@ class ViewModelTest {
 				List.of());
 		String s = StatusTextComposer.compose(Connection.CONNECTED, ok, 1234, ZoneOffset.UTC);
 		assertTrue(s.contains("Connected"));
-		assertTrue(s.contains("1234 artifacts"));
+		assertTrue(s.contains("Indexed: 1234 items"));
 		assertTrue(s.contains("2024-05-06 07:08:09"));
 		assertTrue(s.endsWith("Success"));
 		assertTrue(StatusTextComposer.compose(Connection.NOT_TESTED, null, -1, ZoneOffset.UTC).contains("No index"));
-		assertTrue(StatusTextComposer.compose(Connection.NOT_TESTED, null, 1, ZoneOffset.UTC).contains("1 artifact"));
-		assertFalse(StatusTextComposer.compose(Connection.NOT_TESTED, null, 1, ZoneOffset.UTC).contains("1 artifacts"));
+		assertTrue(StatusTextComposer.compose(Connection.NOT_TESTED, null, 1, ZoneOffset.UTC).contains("Indexed: 1 item"));
+		assertFalse(StatusTextComposer.compose(Connection.NOT_TESTED, null, 1, ZoneOffset.UTC).contains("1 items"));
 	}
 
 	@Test
@@ -142,6 +143,7 @@ class ViewModelTest {
 		assertFalse(t.contains("A:"));
 		assertTrue(t.contains("e3"));
 		assertTrue(StatusTextComposer.tooltip(r, 2).contains("... and 2 more"));
+		assertTrue(StatusTextComposer.tooltip(r, 2).startsWith("Last scan PARTIAL: 4 problems"));
 		assertEquals("", StatusTextComposer.tooltip(null, 5));
 		assertEquals("", StatusTextComposer.tooltip(report(ScanStatus.SUCCESS, List.of(), List.of()), 5));
 	}
@@ -162,7 +164,7 @@ class ViewModelTest {
 	void copyFormats() {
 		ArtifactRecord r = rec("MyPkg", "my.ns:doIt", ArtifactType.SERVICE_FLOW, "line1\n  line2");
 		assertEquals("my.ns:doIt", ArtifactFormat.qualifiedName(r));
-		assertEquals("MyPkg/my.ns:doIt", ArtifactFormat.copyPath(r));
+		assertEquals("my/ns/doIt", ArtifactFormat.copyPath(r));
 		assertEquals("line1 line2", ArtifactFormat.oneLine(r.description()));
 		String d = ArtifactFormat.detailsText(r, ZoneOffset.UTC);
 		assertTrue(d.contains("Package: MyPkg"));
@@ -218,5 +220,136 @@ class ViewModelTest {
 		assertEquals(List.of("Flow service", "Trigger"), fo.types().stream().map(ArtifactType::displayName).toList());
 		assertEquals(List.of("A", "B", "Empty"), fo.packages());
 		assertEquals(List.of("a", "z"), fo.namespaces());
+	}
+
+	// ---- columns, path, folders, scan report
+
+	@Test
+	void columnOrderIsPackageTypeNamePathDescription() {
+		assertEquals(List.of("Package", "Type", "Name", "Path", "Description"),
+				java.util.Arrays.stream(ResultColumn.values()).map(ResultColumn::title).toList());
+	}
+
+	@Test
+	void relativePathUsesSlashesAndNeverRepeatsName() {
+		ArtifactRecord r = rec("P", "a.b.c:svc", ArtifactType.SERVICE_FLOW, "");
+		assertEquals("a/b/c", ArtifactFormat.relativePath(r));
+		assertEquals("a/b/c", ArtifactFormat.pathCell(r));
+		assertEquals("a/b/c/svc", ArtifactFormat.copyPath(r));
+		assertEquals("a.b.c:svc", ArtifactFormat.qualifiedName(r));
+		ArtifactRecord root = rec("P", "svc", ArtifactType.SERVICE_FLOW, "");
+		assertEquals("", ArtifactFormat.relativePath(root));
+		assertEquals("/", ArtifactFormat.pathCell(root));
+		assertEquals("svc", ArtifactFormat.copyPath(root));
+		// namespace missing on the record: derived from the qualified name
+		ArtifactRecord bare = ArtifactRecord.builder(new ArtifactId("p", "P", "x.y:z"), "z").build();
+		assertEquals("x/y", ArtifactFormat.relativePath(bare));
+		String d = ArtifactFormat.detailsText(r, ZoneOffset.UTC);
+		assertTrue(d.indexOf("Package:") < d.indexOf("Type:") && d.indexOf("Type:") < d.indexOf("Name:")
+				&& d.indexOf("Name:") < d.indexOf("Path: a/b/c"));
+	}
+
+	@Test
+	void pathColumnSortsByRelativePath() {
+		ScoredArtifact deep = sa(rec("P", "b.c:x", ArtifactType.TRIGGER, ""), 1);
+		ScoredArtifact shallow = sa(rec("P", "a:y", ArtifactType.TRIGGER, ""), 1);
+		ResultOrdering o = new ResultOrdering();
+		o.toggle(ResultColumn.PATH);
+		assertEquals(List.of(shallow, deep), o.apply(List.of(deep, shallow)));
+	}
+
+	@Test
+	void pathHighlightOnlyWhenOffsetsMap() {
+		// qualified "ab.cd:foo": path "ab/cd" shares offsets 0..5
+		List<MatchRange> r = List.of(new MatchRange(MatchField.QUALIFIED_NAME, 3, 5),
+				new MatchRange(MatchField.QUALIFIED_NAME, 6, 9));
+		List<int[]> out = HighlightRanges.forPath(r, "ab.cd:foo", "ab.cd", "ab/cd");
+		assertEquals(1, out.size());
+		assertArrayEquals(new int[] { 3, 2 }, out.get(0));
+		assertTrue(HighlightRanges.forPath(r, "ab.cd:foo", "ab.cd", "other").isEmpty());
+		assertTrue(HighlightRanges.forPath(r, "ab.cd:foo", "", "/").isEmpty());
+	}
+
+	@Test
+	void foldersAreNotItems() {
+		ArtifactRecord folder = rec("P", "a.b", ArtifactType.FOLDER, "");
+		ArtifactRecord item = rec("P", "a.b:svc", ArtifactType.SERVICE_FLOW, "");
+		assertFalse(ItemFilter.excludeFolders().accepts(folder));
+		assertTrue(ItemFilter.excludeFolders().accepts(item));
+		assertFalse(ItemFilter.isItemType(ArtifactType.FOLDER));
+		List<ArtifactRecord> recs = List.of(folder, item, rec("P", "q:t", ArtifactType.TRIGGER, ""));
+		ArtifactIndex idx = new ArtifactIndex() {
+			@Override
+			public String profileId() {
+				return "p";
+			}
+
+			@Override
+			public int size() {
+				return recs.size();
+			}
+
+			@Override
+			public Optional<ArtifactRecord> get(ArtifactId id) {
+				return Optional.empty();
+			}
+
+			@Override
+			public List<PackageInfo> packages() {
+				return List.of();
+			}
+
+			@Override
+			public java.util.Iterator<ArtifactRecord> iterator() {
+				return recs.iterator();
+			}
+		};
+		FilterOptions fo = FilterOptions.from(idx);
+		assertEquals(2, fo.itemCount());
+		assertEquals(List.of("Flow service", "Trigger"), fo.types().stream().map(ArtifactType::displayName).toList());
+		assertFalse(fo.types().contains(ArtifactType.FOLDER));
+	}
+
+	@Test
+	void badScanIsObviousInStatusLine() {
+		ScanReport partial = report(ScanStatus.PARTIAL,
+				List.of(new PackageScanResult("B", ScanStatus.FAILED, 0, 1, "timeout")), List.of("e1"));
+		String s = StatusTextComposer.compose(Connection.CONNECTED, partial, 5, ZoneOffset.UTC);
+		assertTrue(s.contains("SCAN PARTIAL: 2 problems"));
+		assertTrue(s.contains("Copy scan report"));
+		ScanReport failed = report(ScanStatus.FAILED, List.of(), List.of("auth failed"));
+		assertTrue(StatusTextComposer.compose(Connection.FAILED, failed, -1, ZoneOffset.UTC).contains("SCAN FAILED: 1 problem "));
+		ScanReport ok = report(ScanStatus.SUCCESS, List.of(), List.of());
+		assertFalse(StatusTextComposer.compose(Connection.CONNECTED, ok, 5, ZoneOffset.UTC).contains("SCAN"));
+	}
+
+	@Test
+	void tooltipShowsFirstTwentyAndTotal() {
+		List<String> errs = new ArrayList<>();
+		for (int i = 1; i <= 25; i++) {
+			errs.add("err" + i);
+		}
+		String t = StatusTextComposer.tooltip(report(ScanStatus.FAILED, List.of(), errs), 20);
+		assertTrue(t.startsWith("Last scan FAILED: 25 problems"));
+		assertTrue(t.contains("err20\n"));
+		assertFalse(t.contains("err21"));
+		assertTrue(t.contains("... and 5 more"));
+	}
+
+	@Test
+	void fullReportHasEverythingAndNoSecrets() {
+		ScanReport r = new ScanReport("prof1", ScanStatus.PARTIAL, T.minusSeconds(5), T,
+				List.of(new PackageScanResult("A", ScanStatus.SUCCESS, 3, 10, null),
+						new PackageScanResult("B", ScanStatus.FAILED, 0, 20, "timeout")),
+				List.of("Skipped1"), List.of("e1 password=hunter2", "e2 at http://u:secret@host/x"));
+		String t = StatusTextComposer.fullReport(r, ZoneOffset.UTC);
+		for (String must : new String[] { "Profile id: prof1", "Status: PARTIAL", "Started: 2024-05-06 07:08:04",
+				"Ended: 2024-05-06 07:08:09", "Duration: 5000 ms", "A: SUCCESS, 3 records", "B: FAILED, 0 records",
+				"timeout", "Skipped1", "e1", "e2", "Errors: 2" }) {
+			assertTrue(t.contains(must), must);
+		}
+		assertFalse(t.contains("hunter2"));
+		assertFalse(t.contains("secret@"));
+		assertEquals("No scan report available.", StatusTextComposer.fullReport(null, ZoneOffset.UTC));
 	}
 }

@@ -554,8 +554,9 @@ public final class FileIndexStore implements IndexStore {
 			}
 			Set<String> skipped = new HashSet<>(report.skippedPackages());
 			for (ArtifactRecord r : prev.index.raw()) {
-				if (!carries(r.id().packageName(), status, skipped) || added.contains(key(r.id()))) {
-					continue;
+				if (!carries(r.id().packageName(), status, skipped) || added.contains(key(r.id()))
+						|| org.brlog.fuzzyfind.model.ArtifactType.FOLDER.equals(r.type())) {
+					continue; // folders (written by older builds) are not items and are not kept
 				}
 				out.writeRecord(r);
 				added.add(key(r.id()));

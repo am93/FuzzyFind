@@ -49,7 +49,11 @@ import org.brlog.fuzzyfind.model.PackageInfo;
  * <li>A12 unknown shape: a non-empty JSON object without any known list key (or a JSON scalar) for a package or node
  * list is a PROTOCOL error, not an empty list.</li>
  * <li>A11 relative names: a folder item whose name does not start with the listed namespace is joined as
- * {@code namespace.name}; a leaf without ':' is joined as {@code namespace:name}.</li>
+ * {@code namespace.name} (unless it came from a fully-qualified key such as {@code node_nsName} and contains a dot);
+ * a leaf without ':' is joined as {@code namespace:name}.</li>
+ * <li>A8b folder = type {@code interface} (also folder, ifc, namespace, or any value containing "interface" or
+ * "folder", also when the type is an object); an entry without any type and without ':' in its name is a folder;
+ * every other type is an item (unknown types are {@link ArtifactType#UNKNOWN}, raw type preserved).</li>
  * </ul>
  */
 public final class ResponseMapper {
@@ -60,7 +64,11 @@ public final class ResponseMapper {
 	private static final String[] NODE_NAME_KEYS = { "node_nsName", "nsName", "qualifiedName", "fullName", "node_name",
 			"name" };
 	private static final String[] TYPE_KEYS = { "node_type", "nodeType", "type" };
+	/** Keys whose value is already a fully qualified name (dotted folder path, {@code folder:name} for leaves). */
+	private static final String[] FQ_NAME_KEYS = { "node_nsName", "nsName", "qualifiedName", "fullName" };
 	private static final String[] SUBTYPE_KEYS = { "svc_type", "svcType", "serviceType", "service_type" };
+	private static final String[] SUBTYPE2_KEYS = { "svcSubType", "svc_subtype", "node_subtype", "nodeSubType",
+			"subType" };
 	private static final String[] COMMENT_KEYS = { "node_comment", "comment", "description", "desc" };
 	private static final String[] MODIFIED_KEYS = { "lastModified", "node_lastmodified", "modified", "timestamp",
 			"lastChanged" };
@@ -96,6 +104,37 @@ public final class ResponseMapper {
 				continue;
 			}
 			out.add(new PackageInfo(name.trim(), desc, enabled, version, modified));
+		}
+		return out;
+	}
+
+	// ---------------------------------------------------------------- package contents (fallback)
+
+	/**
+	 * A9b {@code wm.server.packages:packageInfo}: {@code services} is a flat string array of {@code a.b:svc} names (an
+	 * array of objects with a name under {@code name|node_nsName|nsName} is tolerated). A body without a
+	 * {@code services} key is a PROTOCOL error (not an empty package).
+	 */
+	public static List<String> packageServices(Object root) throws ConnectorException {
+		checkError(root, "services");
+		if (!(root instanceof Map) || !((Map<?, ?>) root).containsKey("services")) {
+			throw new ConnectorException(ConnectorException.ErrorKind.PROTOCOL,
+					"Unrecognised response shape for the package info (no 'services')");
+		}
+		Object v = ((Map<?, ?>) root).get("services");
+		List<String> out = new ArrayList<>();
+		if (v instanceof List) {
+			for (Object o : (List<?>) v) {
+				String n = o instanceof Map ? textDeep((Map<?, ?>) o, "node_nsName", "nsName", "name") : scalar(o);
+				if (n != null && !n.isBlank()) {
+					out.add(n.trim());
+				}
+			}
+		} else if (v != null) {
+			String n = scalar(v);
+			if (n != null && !n.isBlank()) {
+				out.add(n.trim());
+			}
 		}
 		return out;
 	}
@@ -190,21 +229,28 @@ public final class ResponseMapper {
 	private static void addNode(List<ArtifactRecord> out, Object item, String hint, String profileId,
 			String packageName, String ns, String mapKey) {
 		String rawName;
+		boolean fqKey = false;
 		String rawType = hint;
 		String rawSub = null;
+		String rawSub2 = null;
 		String comment = "";
 		Long modified = null;
 		if (item instanceof Map) {
 			Map<?, ?> m = (Map<?, ?>) item;
-			rawName = text(m, NODE_NAME_KEYS);
+			rawName = textDeep(m, FQ_NAME_KEYS);
+			fqKey = !rawName.isEmpty();
+			if (rawName.isEmpty()) {
+				rawName = textDeep(m, "node_name", "name");
+			}
 			if (rawName.isEmpty() && mapKey != null) {
 				rawName = mapKey;
 			}
-			String t = text(m, TYPE_KEYS);
+			String t = textDeep(m, TYPE_KEYS);
 			if (!t.isEmpty()) {
 				rawType = t;
 			}
-			rawSub = emptyToNull(text(m, SUBTYPE_KEYS));
+			rawSub = emptyToNull(textDeep(m, SUBTYPE_KEYS));
+			rawSub2 = emptyToNull(textDeep(m, SUBTYPE2_KEYS));
 			comment = text(m, COMMENT_KEYS);
 			modified = time(first(m, MODIFIED_KEYS));
 		} else {
@@ -214,18 +260,24 @@ public final class ResponseMapper {
 			return;
 		}
 		rawName = rawName.trim();
-		ArtifactType type = mapType(rawType, rawSub);
+		ArtifactType type = mapType(rawType, rawSub, rawSub2);
+		if (rawType == null && rawSub == null && rawSub2 == null && rawName.indexOf(':') < 0
+				&& item instanceof Map) {
+			// A8: an entry that reports no type at all and whose name has no ':' cannot be a leaf (every leaf name is
+			// 'folder:name'): treat it as a folder so that the walk still descends into it.
+			type = ArtifactType.FOLDER;
+		}
 		boolean folder = type.equals(ArtifactType.FOLDER);
 		String qualified;
 		String shortName;
 		String parent;
 		if (folder) {
-			if (ns.isEmpty() || rawName.startsWith(ns + ".") || rawName.equals(ns)) {
+			if (ns.isEmpty() || rawName.startsWith(ns + ".")) {
 				qualified = rawName;
+			} else if (fqKey && (rawName.equals(ns) || rawName.indexOf('.') >= 0)) {
+				qualified = rawName; // trusted fully qualified name
 			} else if (rawName.indexOf(':') >= 0) {
 				qualified = rawName.substring(rawName.indexOf(':') + 1);
-			} else if (rawName.indexOf('.') >= 0 && rawName.startsWith(ns)) {
-				qualified = rawName;
 			} else {
 				qualified = ns + "." + rawName;
 			}
@@ -262,8 +314,14 @@ public final class ResponseMapper {
 	 * ({@code flow}, {@code java}, ...) when the server reports one.
 	 */
 	public static ArtifactType mapType(String rawType, String subType) {
+		return mapType(rawType, subType, null);
+	}
+
+	/** @param subType2 secondary sub type (e.g. {@code svcSubType}); consulted when {@code subType} is not conclusive */
+	public static ArtifactType mapType(String rawType, String subType, String subType2) {
 		String t = norm(rawType);
 		String sub = norm(subType);
+		String sub2 = norm(subType2);
 		if (t.isEmpty()) {
 			return ArtifactType.UNKNOWN;
 		}
@@ -273,18 +331,14 @@ public final class ResponseMapper {
 		case "ifc":
 		case "directory":
 		case "package":
+		case "namespace":
+		case "ns":
+		case "nsinterface":
+		case "nsfolder":
 			return ArtifactType.FOLDER;
 		case "service":
-			if (sub.equals("flow")) {
-				return ArtifactType.SERVICE_FLOW;
-			}
-			if (sub.equals("java")) {
-				return ArtifactType.SERVICE_JAVA;
-			}
-			if (sub.startsWith("adapter") || sub.equals("art")) {
-				return ArtifactType.SERVICE_ADAPTER;
-			}
-			return ArtifactType.SERVICE_OTHER;
+		case "nsservice":
+			return serviceType(sub, sub2);
 		case "flow":
 		case "flowservice":
 			return ArtifactType.SERVICE_FLOW;
@@ -342,8 +396,56 @@ public final class ResponseMapper {
 		case "listenernotification":
 			return ArtifactType.ADAPTER_NOTIFICATION;
 		default:
-			return ArtifactType.UNKNOWN;
+			return mapTypeByFragment(t, sub, sub2);
 		}
+	}
+
+	private static ArtifactType serviceType(String sub, String sub2) {
+		for (String x : new String[] { sub, sub2 }) {
+			if (x.equals("flow")) {
+				return ArtifactType.SERVICE_FLOW;
+			}
+			if (x.equals("java")) {
+				return ArtifactType.SERVICE_JAVA;
+			}
+			if (x.startsWith("adapter") || x.equals("art")) {
+				return ArtifactType.SERVICE_ADAPTER;
+			}
+		}
+		return ArtifactType.SERVICE_OTHER;
+	}
+
+	/**
+	 * Last resort for class-name like or decorated type values ({@code NSInterface},
+	 * {@code com.wm.lang.ns.NSService}, {@code Interface (folder)}): decided by a contained keyword; anything else
+	 * stays {@link ArtifactType#UNKNOWN} (and is indexed as an item with its raw type preserved).
+	 */
+	private static ArtifactType mapTypeByFragment(String t, String sub, String sub2) {
+		if (t.contains("interface") || t.contains("folder")) {
+			return ArtifactType.FOLDER;
+		}
+		if (t.contains("service")) {
+			return serviceType(sub, sub2);
+		}
+		if (t.contains("record") || t.contains("doctype") || t.contains("documenttype")) {
+			return ArtifactType.DOCUMENT_TYPE;
+		}
+		if (t.contains("trigger")) {
+			return ArtifactType.TRIGGER;
+		}
+		if (t.contains("connection")) {
+			return ArtifactType.ADAPTER_CONNECTION;
+		}
+		if (t.contains("notification")) {
+			return ArtifactType.ADAPTER_NOTIFICATION;
+		}
+		if (t.contains("specification")) {
+			return ArtifactType.SPECIFICATION;
+		}
+		if (t.contains("schema")) {
+			return ArtifactType.SCHEMA_XML;
+		}
+		return ArtifactType.UNKNOWN;
 	}
 
 	private static String norm(String s) {
@@ -537,6 +639,31 @@ public final class ResponseMapper {
 			String v = scalar(m.get(k));
 			if (v != null && !v.isEmpty()) {
 				return v;
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * Like {@link #text} but also accepts an object-valued field (a serialised NSType / NSName) by looking inside it
+	 * for a scalar under {@code name|nsName|value|type|$value|string}.
+	 */
+	private static String textDeep(Map<?, ?> m, String... keys) {
+		for (String k : keys) {
+			Object v = m.get(k);
+			if (v instanceof Map) {
+				Map<?, ?> inner = (Map<?, ?>) v;
+				for (String ik : new String[] { "name", "nsName", "value", "type", "$value", "string" }) {
+					String s = scalar(inner.get(ik));
+					if (s != null && !s.isEmpty()) {
+						return s;
+					}
+				}
+				continue;
+			}
+			String s = scalar(v);
+			if (s != null && !s.isEmpty()) {
+				return s;
 			}
 		}
 		return "";

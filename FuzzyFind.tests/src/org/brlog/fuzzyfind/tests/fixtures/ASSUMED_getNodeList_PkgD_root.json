@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"name": "d1", "package": "PkgD", "nodeType": "interface", "LOCK_STATUS": "no"},
+  {"name": "d2", "package": "PkgD", "nodeType": "interface", "LOCK_STATUS": "no"}
+]}

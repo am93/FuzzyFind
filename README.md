@@ -4,10 +4,10 @@ FuzzyFind is an Eclipse plug-in that adds fast fuzzy search over the packages an
 Integration Server (IS) instances. It reads the namespace of a server once (a "scan"), keeps a local index on disk and
 then answers every keystroke from that local index, so searching works instantly and also when the server is offline.
 
-It is **strictly read-only** towards the server: it only sends HTTP GET requests to a fixed allowlist of six list/get
+It is **strictly read-only** towards the server: it only sends HTTP GET requests to a fixed allowlist of seven list/get
 services and never creates, changes, deletes, locks or runs anything.
 
-> **Status: early version (0.1.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
+> **Status: early version (0.2.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
 > See [Verification status](#verification-status) before relying on any statement below.
 
 ## Contents
@@ -58,7 +58,7 @@ This section is the honest summary. Everything not listed under "Verified" must 
 - **Opening an artifact in Designer is not implemented.** No public API for it was found. See
   [docs/DESIGNER-INTEGRATION.md](docs/DESIGNER-INTEGRATION.md).
 - Which Integration Server account and permissions are sufficient is unverified.
-- Whether the six allowlisted services are free of side effects is unverified (they are read-style by name and by the
+- Whether the seven allowlisted services are free of side effects is unverified (they are read-style by name and by the
   evidence in the research, but the vendor does not document them as such; `wm.server.*` and `wm.art.*` are internal,
   undocumented services that may change between versions).
 - TLS against a real server with a private CA, proxies, clustered IS, very large installations, and the
@@ -70,10 +70,12 @@ This section is the honest summary. Everything not listed under "Verified" must 
   case / separator awareness, ranking by relevance, bold match highlighting, and filters for type, package and
   namespace prefix.
 - One or more server profiles; each has its own local index. The view searches the profile selected in the view.
-- Manual scans ("Rescan") that read packages, folders and artifacts into a new index generation; the previous index stays
+- Manual scans ("Rescan") that walk every package folder by folder down to the leaves and index the items found there
+  (services, document types, specifications, schemas, triggers, connections, ...; folders are only walked, not indexed) into a new index generation; the previous index stays
   in use until the new one is complete, and a failed or cancelled scan never replaces it.
 - Search works on the local index, also when the server is unreachable.
-- Result actions: copy the qualified name, copy the path (`package/namespace:name`), show all indexed metadata.
+- Result actions: copy the qualified name, copy the path (`relative/path/name`), copy the last scan report, show all indexed metadata. The result table shows
+  Package, Type, Name and Path (the item's folder path relative to its package); folders are not listed as items.
 - Credentials are kept in Eclipse Secure Storage; the index, preferences and logs contain no passwords.
 
 ## Supported Designer and Java versions
@@ -154,7 +156,7 @@ If your default JDK is not 17, point `JAVA_HOME` at a JDK 17 for the command, fo
 Results:
 
 - p2 repository: `FuzzyFindRepository/target/repository`
-- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.1.0-SNAPSHOT.zip`
+- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.2.0-SNAPSHOT.zip`
 
 More build details: [BUILD.md](BUILD.md).
 
@@ -163,7 +165,7 @@ More build details: [BUILD.md](BUILD.md).
 Install as a local p2 repository (this is how a build is tested; no update site is published):
 
 1. Build (above). If the repository lives on another machine, unzip
-   `org.brlog.fuzzyfind.repository-0.1.0-SNAPSHOT.zip` there.
+   `org.brlog.fuzzyfind.repository-0.2.0-SNAPSHOT.zip` there.
 2. In Designer: **Help > Install New Software...**
 3. Click **Add...**, then **Local...**, choose the directory `FuzzyFindRepository/target/repository`, give it a name
    (for example "FuzzyFind local") and confirm.
@@ -272,7 +274,7 @@ package; the button turns into **Cancel Scan**. Only one scan per profile runs a
 the server. Rescan after packages or services were added, renamed or deleted.
 
 **What a scan does.** It lists the packages (excluded and disabled packages are skipped), then lists every package folder
-by folder, one request per folder (no per-artifact requests), and optionally fetches trigger, scheduler and adapter
+by folder down to the leaves, one request per folder (no per-artifact requests), and optionally fetches trigger, scheduler and adapter
 connection details once per scan.
 
 | Result | Meaning | Index |
@@ -294,7 +296,11 @@ Further rules:
   returns zero artifacts although the previous index had some is Partial and keeps its previous artifacts.
 - An unrecognised but non-empty JSON shape (for example a proxy or login page answering in JSON) is a PROTOCOL error
   (assumption A12), not "empty". Servers that ignore the `folder` parameter (they would return the same listing for
-  every folder) are detected through listing signatures.
+  every folder) are detected conservatively (identical answer to an ancestor's, retried once with the short folder name).
+  When a package's walk finds no items, or is suspect, the flat service list of `wm.server.packages:packageInfo` is used as a
+  fallback and the package is Partial ("document types and other non-service items may be missing"). **Copy scan trace**
+  (View menu or result context menu) copies the request trace of the last scan; send it when a scan returns less than
+  expected. Still unverified against a real 11.1 server (see docs/IS-API.md A13-A17).
 - Changing the profile's server address (the `scheme://host:port` fingerprint) starts a fresh index: nothing is carried
   over from the index of the previous address.
 - Enrichment listings that fail are reported as "Unavailable (not indexed): ..." and never fail a package. Scheduled
@@ -337,7 +343,7 @@ namespace prefix) are combined with AND; they are filled from the local index. T
 status line then shows "Showing first N of M matches". Clicking a column header sorts by it; typing returns to relevance
 order. Keyboard: Down/Up move between field and table, Ctrl+C / Cmd+C copies the qualified name, Ctrl+Shift+C copies
 `package/namespace:name`, Esc clears the field. Details and measurements: [docs/SEARCH.md](docs/SEARCH.md),
-[docs/UI.md](docs/UI.md). Folders are indexed and searchable (type "Folder") as well as artifacts.
+[docs/UI.md](docs/UI.md). Folders are not indexed: only items (artifacts) are searchable; their folder path is the Path column.
 
 ## Supported artifact types
 
@@ -349,7 +355,7 @@ is **Not supported** for every row (see [docs/DESIGNER-INTEGRATION.md](docs/DESI
 | Artifact | Discoverable | Identified by | Metadata | Openable in Designer |
 |---|---|---|---|---|
 | Package | Supported (`packageList` exists, confirmed by 2+ sources); output fields Assumed | package name | enabled flag, description, version (when present in the response) - Assumed | Not supported |
-| Folder (interface) | Supported (`getNodeList` exists); type string Assumed | dotted namespace `a.b` | none | Not supported |
+| Folder (interface) | Walked for traversal only, not indexed; type string Assumed | dotted namespace `a.b` | none | Not supported |
 | Flow / Java / adapter / other service | Supported listing; sub type strings Assumed | `a.b:name` | raw type, comment and date when present - Assumed | Not supported |
 | Document type, specification | Assumed (type strings guessed) | `a.b:name` | as above | Not supported |
 | XML, flat file, JSON schema | Assumed (type strings guessed) | `a.b:name` | as above | Not supported |

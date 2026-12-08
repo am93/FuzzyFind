@@ -49,7 +49,8 @@ public class FuzzyFindPreferencePage extends PreferencePage implements IWorkbenc
 		new Label(c, SWT.NONE).setText("Default type filter:"); //$NON-NLS-1$
 		typeFilter = new Combo(c, SWT.READ_ONLY);
 		typeFilter.add("All types"); //$NON-NLS-1$
-		types = ArtifactType.values();
+		types = new java.util.ArrayList<>(ArtifactType.values());
+		types.removeIf(t -> !org.brlog.fuzzyfind.ui.model.ItemFilter.isItemType(t)); // folders are not items
 		int sel = 0;
 		for (int i = 0; i < types.size(); i++) {
 			typeFilter.add(types.get(i).displayName());

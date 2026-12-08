@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"name": "nested", "package": "PkgD", "nodeType": "service", "svcType": "java", "svcSubType": "default"},
+  {"name": "twin", "package": "PkgD", "nodeType": "record"}
+]}

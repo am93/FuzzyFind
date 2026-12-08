@@ -10,11 +10,19 @@ Status: the UI is **compiled and code reviewed, but has NOT been run in a live E
 2. Search row: search field (clear icon; Esc clears), Type filter, Package filter, Namespace prefix (editable, offers
    top-level namespaces). All filter values come from the local index; no server calls.
 3. Inline message line (errors/warnings/info; also written to the Eclipse log, scrubbed).
-4. Results table (virtual): Name (matching characters bold), Type (icon + text), Package, Namespace / path,
-   Description (can be hidden in preferences).
-5. Status line: connection state, artifact count, last scan time, last scan status
-   (Success / Partial (N packages failed) / Failed / Cancelled); tooltip lists failed packages and errors. During a scan
-   it shows current package and counts plus a progress bar.
+4. Results table (virtual), columns in this order: **Package**, **Type** (icon + text), **Name** (matching characters
+   bold), **Path**, **Description** (optional; can be hidden in preferences). Path is the folder path of the item
+   relative to its package with `/` separators (`a.b.c:svc` shows `a/b/c`; an item at the package root shows `/`).
+   Match highlighting in Path is drawn only when the match offsets map onto it. Folders are not items: they are
+   never listed, counted, offered in the Type filter, or shown in details (they may still exist in an index written by an older build).
+   View menu and the results context menu also offer **Copy scan trace** (request trace of the last scan of the selected
+   server, next to **Copy scan report**; a message is shown when no scan ran in this session).
+5. Status line: connection state, `Indexed: N items` (folders excluded), last scan time, last scan status
+   (Success / Partial (N packages failed) / Failed / Cancelled). A Partial or Failed scan adds a coloured
+   `!! SCAN PARTIAL: N problems - hover for details, View menu > Copy scan report` part; the tooltip shows the total
+   count and the first 20 problem lines. **Copy scan report** (view menu and results context menu) puts the full
+   report (status, counts, timestamps, every package result, skipped package and error; credential-scrubbed) on the
+   clipboard for bug reports. During a scan the line shows current package and counts plus a progress bar.
 
 Empty states: "No servers configured...", "No index yet. Choose a server and click Rescan.", "No matching artifacts.".
 Search always runs against the local cache, also when the server is unreachable.
@@ -37,13 +45,14 @@ Search always runs against the local cache, also when the server is unreachable.
 | Up (on first row) | back to the search field |
 | Enter / double-click | open (reports "not available" without an opener contribution) |
 | Ctrl+C (Cmd+C) | copy fully qualified name(s) |
-| Ctrl+Shift+C | copy path `package/namespace:name` |
+| Ctrl+Shift+C | copy path `relative/path/name` (just `name` at the package root) |
 | Esc (search field) | clear the search |
 
 ## Context menu
 
 Open in Designer (enabled only if an opener contribution can open the record; see DESIGNER-INTEGRATION.md),
-Copy Qualified Name, Copy Path, Show Details (all indexed metadata), Rescan this server.
+Copy Qualified Name (`ns.sub:name`), Copy Path (`relative/path/name`), Show Details (package, type, name, path, then all
+indexed metadata), Copy scan report, Rescan this server.
 
 ## Preferences (Window > Preferences > FuzzyFind)
 

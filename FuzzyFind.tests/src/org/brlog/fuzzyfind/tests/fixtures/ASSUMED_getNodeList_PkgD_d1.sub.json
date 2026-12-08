@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"name": "d1.sub:deep", "package": "PkgD", "nodeType": "service", "svcType": "flow", "svcSubType": "default"},
+  {"name": "doc", "package": "PkgD", "nodeType": "record"}
+]}

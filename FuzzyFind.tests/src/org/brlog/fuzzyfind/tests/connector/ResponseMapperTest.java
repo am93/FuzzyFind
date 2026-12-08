@@ -135,4 +135,40 @@ class ResponseMapperTest {
 		assertEquals(Long.valueOf(7), j("7"));
 		assertEquals(Double.valueOf(7.5), j(" 7.5 "));
 	}
+
+	@Test
+	void foldersAreRecognisedInRuntimeAndDeclaredStyle() throws Exception {
+		List<ArtifactRecord> r = ResponseMapper.nodes(j("{\"nodeList\":["
+				+ "{\"node_nsName\":\"a.b\",\"node_type\":\"interface\"},"
+				+ "{\"name\":\"c\",\"nodeType\":\"interface\",\"package\":\"P\"},"
+				+ "{\"node_nsName\":\"a:svc\",\"node_type\":\"service\",\"svc_type\":\"flow\"},"
+				+ "{\"name\":\"doc\",\"nodeType\":\"record\"},"
+				+ "{\"name\":\"mystery\",\"nodeType\":\"futureThing\"}]}"), "p", "P", "a");
+		assertEquals(ArtifactType.FOLDER, r.get(0).type());
+		assertEquals("a.b", r.get(0).id().qualifiedName());
+		assertEquals(ArtifactType.FOLDER, r.get(1).type());
+		assertEquals("a.c", r.get(1).id().qualifiedName()); // short name joined to the listed folder
+		assertEquals(ArtifactType.SERVICE_FLOW, r.get(2).type());
+		assertEquals("a", r.get(2).namespace());
+		assertEquals("a:doc", r.get(3).id().qualifiedName());
+		assertEquals(ArtifactType.UNKNOWN, r.get(4).type()); // never dropped
+		assertEquals("futureThing", r.get(4).extra().get("rawType"));
+	}
+
+	@Test
+	void shortChildNameEqualToItsParentIsAChildNotItself() throws Exception {
+		List<ArtifactRecord> r = ResponseMapper.nodes(j("{\"nodeList\":[{\"name\":\"d1\",\"nodeType\":\"interface\"}]}"),
+				"p", "P", "d1");
+		assertEquals("d1.d1", r.get(0).id().qualifiedName());
+		// a prefix that is not followed by a dot is not the parent namespace
+		r = ResponseMapper.nodes(j("{\"nodeList\":[{\"name\":\"pkgx\",\"nodeType\":\"interface\"}]}"), "p", "P", "pkg");
+		assertEquals("pkg.pkgx", r.get(0).id().qualifiedName());
+	}
+
+	@Test
+	void packageServicesAreReadFromTheFlatList() throws Exception {
+		assertEquals(List.of("a.b:x", "c:y"), ResponseMapper.packageServices(j("{\"services\":[\"a.b:x\",\" c:y \"],\"version\":\"1\"}")));
+		assertTrue(ResponseMapper.packageServices(j("{\"services\":[]}")).isEmpty());
+		assertThrows(ConnectorException.class, () -> ResponseMapper.packageServices(j("{\"other\":1}")));
+	}
 }

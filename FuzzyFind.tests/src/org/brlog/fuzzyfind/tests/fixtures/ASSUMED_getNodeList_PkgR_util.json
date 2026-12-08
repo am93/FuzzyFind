@@ -1,0 +1,4 @@
+{"nodeList": [
+  {"node_nsName": "util:trim", "node_type": "service", "svc_type": "flow"},
+  {"node_nsName": "util:hash", "node_type": "service", "svc_type": "java"}
+]}

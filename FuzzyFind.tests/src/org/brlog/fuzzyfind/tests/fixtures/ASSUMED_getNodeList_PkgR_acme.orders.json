@@ -1,0 +1,5 @@
+{"nodeList": [
+  {"node_nsName": "acme.orders.v1", "node_type": "interface"},
+  {"node_nsName": "acme.orders:create", "node_type": "service", "svc_type": "flow", "node_comment": "Create an order"},
+  {"node_nsName": "acme.orders:orderDoc", "node_type": "record"}
+]}

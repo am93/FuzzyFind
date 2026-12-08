@@ -64,4 +64,18 @@ public final class HighlightRanges {
 		}
 		return r;
 	}
+
+	/**
+	 * Highlight for the Path column. Qualified-name ranges map onto the path only when the path is the qualified
+	 * name's namespace prefix with '.' replaced by '/' (same length, same offsets); otherwise nothing is highlighted
+	 * rather than a wrong range.
+	 */
+	public static List<int[]> forPath(List<MatchRange> ranges, String qualifiedName, String namespace,
+			String displayedPath) {
+		if (namespace.isEmpty() || !qualifiedName.startsWith(namespace + ":") //$NON-NLS-1$
+				|| !displayedPath.equals(namespace.replace('.', '/'))) {
+			return List.of();
+		}
+		return forField(ranges, MatchField.QUALIFIED_NAME, displayedPath.length(), 0);
+	}
 }

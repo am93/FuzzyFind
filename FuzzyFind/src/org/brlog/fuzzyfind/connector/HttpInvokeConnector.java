@@ -58,6 +58,7 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 
 	static final String SVC_PACKAGE_LIST = "wm.server.packages:packageList";
 	static final String SVC_NODE_LIST = "wm.server.ns:getNodeList";
+	static final String SVC_PACKAGE_INFO = "wm.server.packages:packageInfo";
 	static final String SVC_NODE = "wm.server.ns:getNode";
 	static final String SVC_TRIGGERS = "wm.server.triggers:getTriggerReport";
 	static final String SVC_SCHEDULER = "pub.scheduler:getUserTaskList";
@@ -87,6 +88,11 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 	private final ExecutorService executor;
 	private final HttpClient client;
 	private volatile boolean closed;
+	private volatile ScanTrace trace;
+	/** Digest of the last successfully parsed body and its trace entry / text (one scan thread per connector). */
+	private String lastDigest;
+	private String lastBodyText;
+	private ScanTrace.Entry lastEntry;
 
 	public HttpInvokeConnector(ServerProfile profile, CredentialsProvider credentials) {
 		this.profile = java.util.Objects.requireNonNull(profile, "profile");
@@ -100,6 +106,11 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 		this.client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
 				.connectTimeout(Duration.ofMillis(profile.connectTimeoutMillis()))
 				.followRedirects(HttpClient.Redirect.NEVER).executor(executor).build();
+	}
+
+	/** Diagnostic trace of every request; null disables tracing. */
+	public void setTrace(ScanTrace trace) {
+		this.trace = trace;
 	}
 
 	// ------------------------------------------------------------------ IsConnector
@@ -130,16 +141,64 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 	@Override
 	public List<ArtifactRecord> listChildren(String packageName, String namespace, CancellationToken cancel)
 			throws ConnectorException {
+		return listNodes(packageName, namespace, namespace, cancel).records();
+	}
+
+	@Override
+	public NodeListing listNodes(String packageName, String requestInterface, String namespace,
+			CancellationToken cancel) throws ConnectorException {
 		Map<String, String> params = new LinkedHashMap<>();
 		params.put("package", packageName);
-		if (namespace != null && !namespace.isEmpty()) {
-			params.put("interface", namespace);
+		if (requestInterface != null && !requestInterface.isEmpty()) {
+			params.put("interface", requestInterface);
 		}
 		Object json = invoke(SVC_NODE_LIST, params, cancel);
 		if (json == null) {
-			return Collections.emptyList();
+			return new NodeListing(Collections.emptyList(), lastDigest);
 		}
-		return ResponseMapper.nodes(json, profile.id(), packageName, namespace);
+		ScanTrace t = trace;
+		List<ArtifactRecord> recs;
+		try {
+			recs = ResponseMapper.nodes(json, profile.id(), packageName, namespace);
+		} catch (ConnectorException e) {
+			traceFailure(t, e);
+			throw e;
+		}
+		if (t != null) {
+			int items = 0;
+			for (ArtifactRecord r : recs) {
+				if (!r.type().equals(org.brlog.fuzzyfind.model.ArtifactType.FOLDER)) {
+					items++;
+				}
+			}
+			t.annotate(lastEntry, "mapped items=" + items + " folders=" + (recs.size() - items));
+			if (items == 0) {
+				t.sample(lastEntry, lastBodyText);
+			}
+		}
+		return new NodeListing(recs, lastDigest);
+	}
+
+	@Override
+	public List<String> listPackageServices(String packageName, CancellationToken cancel) throws ConnectorException {
+		Map<String, String> params = new LinkedHashMap<>();
+		params.put("package", packageName);
+		Object json = invoke(SVC_PACKAGE_INFO, params, cancel);
+		ScanTrace t = trace;
+		List<String> out;
+		try {
+			out = ResponseMapper.packageServices(json);
+		} catch (ConnectorException e) {
+			traceFailure(t, e);
+			throw e;
+		}
+		if (t != null) {
+			t.annotate(lastEntry, "services=" + out.size());
+			if (out.isEmpty()) {
+				t.sample(lastEntry, lastBodyText);
+			}
+		}
+		return out;
 	}
 
 	@Override
@@ -219,9 +278,30 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 				.timeout(Duration.ofMillis(profile.readTimeoutMillis())).header("Accept", "application/json")
 				.header("Authorization", auth).header("User-Agent", "FuzzyFind").build();
 
-		HttpResponse<byte[]> response = send(request, cancel);
+		long t0 = System.nanoTime();
+		lastDigest = null;
+		lastBodyText = null;
+		lastEntry = null;
+		ScanTrace tr = trace;
+		HttpResponse<byte[]> response;
+		try {
+			response = send(request, cancel);
+		} catch (ConnectorException e) {
+			if (tr != null) {
+				ScanTrace.Entry en = tr.record(serviceName, params, 0, 0, elapsedMillis(t0), "error " + e.kind(), "");
+				tr.sample(en, "(no response) " + e.getMessage());
+			}
+			throw e;
+		}
 		int code = response.statusCode();
 		byte[] body = response.body();
+		if (tr != null) {
+			lastBodyText = new String(body, 0, Math.min(body.length, 16 * 1024), StandardCharsets.UTF_8);
+			lastEntry = tr.record(serviceName, params, code, body.length, elapsedMillis(t0), null, lastBodyText);
+			if (code < 200 || code > 299) {
+				tr.sample(lastEntry, lastBodyText);
+			}
+		}
 		if (code == 401) {
 			throw new ConnectorException(ConnectorException.ErrorKind.AUTH, "Authentication failed (HTTP 401)");
 		}
@@ -245,11 +325,37 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 			}
 			throw new ConnectorException(ConnectorException.ErrorKind.PROTOCOL, "Unexpected HTTP status " + code);
 		}
+		lastDigest = digest(body);
 		try {
 			return parse(body);
 		} catch (IllegalArgumentException e) {
+			if (tr != null) {
+				tr.annotate(lastEntry, "PROTOCOL: not valid JSON");
+				tr.sample(lastEntry, lastBodyText);
+			}
 			throw new ConnectorException(ConnectorException.ErrorKind.PROTOCOL,
 					"Response is not valid JSON (" + serviceName + ")");
+		}
+	}
+
+	private void traceFailure(ScanTrace t, ConnectorException e) {
+		if (t != null) {
+			t.annotate(lastEntry, e.kind() + ": " + e.getMessage());
+			t.sample(lastEntry, lastBodyText);
+		}
+	}
+
+	private static String digest(byte[] body) {
+		try {
+			java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+			byte[] d = md.digest(body);
+			StringBuilder sb = new StringBuilder(body.length + ":");
+			for (int i = 0; i < 12; i++) {
+				sb.append(String.format("%02x", d[i]));
+			}
+			return sb.toString();
+		} catch (java.security.NoSuchAlgorithmException e) {
+			return null;
 		}
 	}
 

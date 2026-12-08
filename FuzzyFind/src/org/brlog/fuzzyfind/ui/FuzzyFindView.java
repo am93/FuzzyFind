@@ -12,6 +12,7 @@ import org.brlog.fuzzyfind.index.IndexSnapshot;
 import org.brlog.fuzzyfind.index.IndexStore;
 import org.brlog.fuzzyfind.model.ArtifactRecord;
 import org.brlog.fuzzyfind.model.ScanReport;
+import org.brlog.fuzzyfind.model.ScanStatus;
 import org.brlog.fuzzyfind.model.ServerProfile;
 import org.brlog.fuzzyfind.prefs.GeneralSettings;
 import org.brlog.fuzzyfind.scan.ScanAlreadyRunningException;
@@ -25,6 +26,7 @@ import org.brlog.fuzzyfind.search.SearchResult;
 import org.brlog.fuzzyfind.ui.model.ArtifactFormat;
 import org.brlog.fuzzyfind.ui.model.Debouncer;
 import org.brlog.fuzzyfind.ui.model.FilterOptions;
+import org.brlog.fuzzyfind.ui.model.ItemFilter;
 import org.brlog.fuzzyfind.ui.model.IconKeys;
 import org.brlog.fuzzyfind.ui.model.QuerySequencer;
 import org.brlog.fuzzyfind.ui.model.ResultColumn;
@@ -111,6 +113,7 @@ public class FuzzyFindView extends ViewPart {
 	private CLabel statusLabel;
 	private ProgressBar progressBar;
 	private Action scanAction;
+	private Action copyReportAction;
 
 	// state (UI thread only unless noted)
 	private List<ServerProfile> profiles = new ArrayList<>();
@@ -174,11 +177,13 @@ public class FuzzyFindView extends ViewPart {
 				updateScanUi();
 				switch (report.status()) {
 				case FAILED:
-					showMessage(IStatus.ERROR, "Scan failed. " + firstError(report)); //$NON-NLS-1$
+					showMessage(IStatus.ERROR, "Scan failed (" + StatusTextComposer.problemLines(report).size() //$NON-NLS-1$
+								+ " problems). " + firstError(report) //$NON-NLS-1$
+								+ " Hover the status line or use View menu > Copy scan report."); //$NON-NLS-1$
 					break;
 				case PARTIAL:
 					showMessage(IStatus.WARNING, "Scan finished with problems: " //$NON-NLS-1$
-							+ StatusTextComposer.scanStatusText(report) + ". Hover the status line for details."); //$NON-NLS-1$
+							+ StatusTextComposer.scanStatusText(report) + ". Hover the status line for details or use View menu > Copy scan report."); //$NON-NLS-1$
 					break;
 				case CANCELLED:
 					showMessage(IStatus.INFO, "Scan cancelled; the previous index is unchanged."); //$NON-NLS-1$
@@ -462,6 +467,23 @@ public class FuzzyFindView extends ViewPart {
 			}
 		});
 		vm.add(new Separator());
+		copyReportAction = new Action("Copy scan report") { //$NON-NLS-1$
+			@Override
+			public void run() {
+				copyScanReport();
+			}
+		};
+		copyReportAction.setToolTipText("Copies the full report of the last scan (status, counts, errors, times) to the clipboard"); //$NON-NLS-1$
+		copyReportAction.setEnabled(false);
+		vm.add(copyReportAction);
+		Action copyTraceAction = new Action("Copy scan trace") { //$NON-NLS-1$
+			@Override
+			public void run() {
+				copyScanTrace();
+			}
+		};
+		copyTraceAction.setToolTipText("Copies the request trace of the last scan (services called, HTTP status, sizes, short response samples; no credentials) to the clipboard"); //$NON-NLS-1$
+		vm.add(copyTraceAction);
 		vm.add(new Action("Clear cache...") { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -495,7 +517,7 @@ public class FuzzyFindView extends ViewPart {
 		};
 		copyName.setEnabled(!sel.isEmpty());
 		m.add(copyName);
-		Action copyPath = new Action("Copy Path (package/namespace:name)") { //$NON-NLS-1$
+		Action copyPath = new Action("Copy Path (path/name)") { //$NON-NLS-1$
 			@Override
 			public void run() {
 				copyPath();
@@ -512,6 +534,20 @@ public class FuzzyFindView extends ViewPart {
 		details.setEnabled(one);
 		m.add(details);
 		m.add(new Separator());
+		Action report = new Action("Copy scan report") { //$NON-NLS-1$
+			@Override
+			public void run() {
+				copyScanReport();
+			}
+		};
+		report.setEnabled(shownReport != null);
+		m.add(report);
+		m.add(new Action("Copy scan trace") { //$NON-NLS-1$
+			@Override
+			public void run() {
+				copyScanTrace();
+			}
+		});
 		Action rescan = new Action("Rescan this server") { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -803,6 +839,7 @@ public class FuzzyFindView extends ViewPart {
 			b.packages(List.of(packageCombo.getText()));
 		}
 		b.namespacePrefix(namespaceCombo.getText().trim());
+		b.filter(ItemFilter.excludeFolders()); // folders are not items
 		return b.build();
 	}
 
@@ -981,6 +1018,29 @@ public class FuzzyFindView extends ViewPart {
 		copyText(ArtifactFormat::copyPath);
 	}
 
+	private void copyScanReport() {
+		if (shownReport == null || clipboard == null) {
+			return;
+		}
+		clipboard.setContents(new Object[] { StatusTextComposer.fullReport(shownReport, ZoneId.systemDefault()) },
+				new Transfer[] { TextTransfer.getInstance() });
+	}
+
+	private void copyScanTrace() {
+		if (clipboard == null) {
+			return;
+		}
+		String profileId = selectedProfile != null ? selectedProfile.id() : shownReport != null ? shownReport.profileId() : null;
+		Optional<String> trace = profileId == null ? Optional.empty()
+				: services.scanService().flatMap(s -> s.lastScanTrace(profileId));
+		if (trace.isEmpty()) {
+			showMessage(IStatus.INFO, "No scan trace available: run a scan first (traces are kept in memory until the workbench is closed)."); //$NON-NLS-1$
+			return;
+		}
+		clipboard.setContents(new Object[] { trace.get() }, new Transfer[] { TextTransfer.getInstance() });
+		showMessage(IStatus.INFO, "Scan trace copied to the clipboard."); //$NON-NLS-1$
+	}
+
 	private void showDetails() {
 		List<ScoredArtifact> sel = selection();
 		if (sel.size() == 1) {
@@ -1137,7 +1197,7 @@ public class FuzzyFindView extends ViewPart {
 		if (scanning) {
 			text = progressText;
 		} else {
-			text = StatusTextComposer.compose(connection, shownReport, index == null ? -1 : index.size(),
+			text = StatusTextComposer.compose(connection, shownReport, index == null ? -1 : options.itemCount(),
 					ZoneId.systemDefault());
 			if (!resultSummary.isEmpty()) {
 				text += "  |  " + resultSummary; //$NON-NLS-1$
@@ -1149,6 +1209,13 @@ public class FuzzyFindView extends ViewPart {
 		Image img = Images.get(key);
 		statusLabel.setImage(img);
 		statusLabel.setToolTipText(StatusTextComposer.tooltip(shownReport, 20));
+		boolean bad = !scanning && shownReport != null
+				&& (shownReport.status() == ScanStatus.FAILED || shownReport.status() == ScanStatus.PARTIAL);
+		statusLabel.setForeground(!bad ? null
+				: display.getSystemColor(shownReport.status() == ScanStatus.FAILED ? SWT.COLOR_RED : SWT.COLOR_DARK_YELLOW));
+		if (copyReportAction != null) {
+			copyReportAction.setEnabled(shownReport != null);
+		}
 		statusLabel.getParent().layout();
 	}
 

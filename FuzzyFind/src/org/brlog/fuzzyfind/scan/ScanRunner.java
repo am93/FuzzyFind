@@ -17,6 +17,7 @@ import org.brlog.fuzzyfind.connector.CredentialScrubber;
 import org.brlog.fuzzyfind.connector.CredentialsProvider;
 import org.brlog.fuzzyfind.connector.IsConnector;
 import org.brlog.fuzzyfind.connector.IsConnectorFactory;
+import org.brlog.fuzzyfind.connector.ScanTrace;
 import org.brlog.fuzzyfind.discovery.ArtifactDiscoverer;
 import org.brlog.fuzzyfind.discovery.DiscoveryListener;
 import org.brlog.fuzzyfind.discovery.DiscoveryResult;
@@ -25,6 +26,7 @@ import org.brlog.fuzzyfind.index.IndexGeneration;
 import org.brlog.fuzzyfind.index.IndexSnapshot;
 import org.brlog.fuzzyfind.index.IndexStore;
 import org.brlog.fuzzyfind.model.ArtifactRecord;
+import org.brlog.fuzzyfind.model.ArtifactType;
 import org.brlog.fuzzyfind.model.PackageInfo;
 import org.brlog.fuzzyfind.model.PackageScanResult;
 import org.brlog.fuzzyfind.model.ScanReport;
@@ -55,10 +57,18 @@ import org.brlog.fuzzyfind.model.ServerProfile;
 public final class ScanRunner {
 	private final IsConnectorFactory connectorFactory;
 	private final ArtifactDiscoverer discoverer;
+	/** Request trace of the most recent scan per profile (in memory only; also kept for FAILED / cancelled scans). */
+	private final Map<String, ScanTrace> traces = new java.util.concurrent.ConcurrentHashMap<>();
 
 	public ScanRunner(IsConnectorFactory connectorFactory, ArtifactDiscoverer discoverer) {
 		this.connectorFactory = connectorFactory;
 		this.discoverer = discoverer;
+	}
+
+	/** Rendered request trace of the last scan of the profile (see {@link ScanTrace}), if one ran in this session. */
+	public java.util.Optional<String> lastTrace(String profileId) {
+		ScanTrace t = traces.get(profileId);
+		return t == null || t.size() == 0 ? java.util.Optional.empty() : java.util.Optional.of(t.render());
 	}
 
 	/** Never throws; every outcome is a {@link ScanReport}. */
@@ -69,7 +79,9 @@ public final class ScanRunner {
 		IndexSnapshot previous = null;
 		IndexGeneration generation = null;
 		try {
-			connector = connectorFactory.create(profile, credentials);
+			ScanTrace trace = new ScanTrace();
+			traces.put(profile.id(), trace);
+			connector = connectorFactory.create(profile, credentials, trace);
 			try {
 				previous = store.openCurrent().orElse(null);
 			} catch (IOException e) {

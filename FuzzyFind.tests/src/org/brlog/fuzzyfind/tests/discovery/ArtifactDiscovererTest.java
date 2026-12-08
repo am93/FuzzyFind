@@ -76,7 +76,7 @@ class ArtifactDiscovererTest {
 	}
 
 	@Test
-	void recursesNestedFoldersAndKeepsFolders() {
+	void recursesNestedFoldersToTheLeavesAndIndexesItemsOnly() {
 		FakeConnector c = new FakeConnector("p").pkg("A");
 		c.child("A", "", "a", ArtifactType.FOLDER);
 		c.child("A", "a", "a.b", ArtifactType.FOLDER);
@@ -86,7 +86,8 @@ class ArtifactDiscovererTest {
 		Collector col = new Collector();
 		DiscoveryResult r = run(c, col);
 		assertEquals(ScanStatus.SUCCESS, r.status());
-		assertEquals(5, col.of("A").records().size());
+		assertEquals(2, col.of("A").records().size()); // folders are walked, not recorded
+		assertTrue(col.of("A").records().stream().noneMatch(x -> x.type().equals(ArtifactType.FOLDER)));
 		assertEquals(4, c.calls.size());
 	}
 
@@ -101,7 +102,7 @@ class ArtifactDiscovererTest {
 		Collector col = new Collector();
 		DiscoveryResult r = run(c, col);
 		assertEquals(ScanStatus.SUCCESS, r.status());
-		assertEquals(3, col.of("A").records().size());
+		assertEquals(1, col.of("A").records().size());
 		assertTrue(c.calls.size() < 10);
 	}
 
@@ -145,7 +146,7 @@ class ArtifactDiscovererTest {
 		assertEquals(ScanStatus.PARTIAL, r.status());
 		assertEquals(ScanStatus.PARTIAL, col.of("A").status());
 		assertEquals(List.of("secret"), col.of("A").skippedNamespaces());
-		assertEquals(3, col.of("A").records().size());
+		assertEquals(1, col.of("A").records().size());
 		assertEquals(ScanStatus.SUCCESS, col.of("B").status());
 	}
 
