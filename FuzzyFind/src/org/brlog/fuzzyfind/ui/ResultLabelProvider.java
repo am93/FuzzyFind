@@ -58,12 +58,8 @@ final class ResultLabelProvider extends StyledCellLabelProvider {
 						ArtifactFormat.namespaceOf(r), text);
 			}
 			break;
-		case DESCRIPTION:
 		default:
-			text = ArtifactFormat.oneLine(r.description());
-			if (highlight && text.equals(r.description())) {
-				ranges = HighlightRanges.forField(s.matchRanges(), MatchField.DESCRIPTION, text.length(), 0);
-			}
+			text = ""; //$NON-NLS-1$
 			break;
 		}
 		cell.setText(text);

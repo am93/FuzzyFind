@@ -38,6 +38,18 @@ public final class TypeSurvey {
 		keySets.computeIfAbsent(ks, k -> new int[1])[0]++;
 	}
 
+	/** Adds the counts of another survey (used to accumulate the getNode answers of one scan). */
+	void merge(TypeSurvey o) {
+		items += o.items;
+		folders += o.folders;
+		for (Map.Entry<String, int[]> e : o.combos.entrySet()) {
+			combos.computeIfAbsent(e.getKey(), k -> new int[1])[0] += e.getValue()[0];
+		}
+		for (Map.Entry<String, int[]> e : o.keySets.entrySet()) {
+			keySets.computeIfAbsent(e.getKey(), k -> new int[1])[0] += e.getValue()[0];
+		}
+	}
+
 	public int items() {
 		return items;
 	}

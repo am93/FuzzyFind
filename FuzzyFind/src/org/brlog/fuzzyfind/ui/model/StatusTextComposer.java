@@ -136,7 +136,8 @@ public final class StatusTextComposer {
 		line(sb, "Records read (folders included): " + report.totalArtifacts()); //$NON-NLS-1$
 		line(sb, "Packages scanned: " + report.packageResults().size() + ", with problems: " //$NON-NLS-1$ //$NON-NLS-2$
 				+ report.problemPackages());
-		line(sb, "Packages skipped: " + report.skippedPackages().size()); //$NON-NLS-1$
+		line(sb, "Packages skipped (disabled, previous artifacts kept): " + report.skippedPackages().size()); //$NON-NLS-1$
+		line(sb, "Packages excluded (dropped from the index): " + report.excludedPackages().size()); //$NON-NLS-1$
 		line(sb, "Errors: " + report.errors().size()); //$NON-NLS-1$
 		if (index != null) {
 			sb.append("\nType breakdown (items in the index):\n"); //$NON-NLS-1$
@@ -151,6 +152,10 @@ public final class StatusTextComposer {
 		}
 		sb.append("\nSkipped packages:\n"); //$NON-NLS-1$
 		for (String p : report.skippedPackages()) {
+			line(sb, "  " + p); //$NON-NLS-1$
+		}
+		sb.append("\nExcluded packages:\n"); //$NON-NLS-1$
+		for (String p : report.excludedPackages()) {
 			line(sb, "  " + p); //$NON-NLS-1$
 		}
 		sb.append("\nErrors:\n"); //$NON-NLS-1$
@@ -175,6 +180,9 @@ public final class StatusTextComposer {
 					.append(p.packagesTotal()).append(')');
 		}
 		sb.append(", ").append(p.artifactsFound()).append(" artifacts found"); //$NON-NLS-1$ //$NON-NLS-2$
+		if (p.typesTotal() > 0) {
+			sb.append(". Resolving types (").append(p.typesDone()).append('/').append(p.typesTotal()).append(')'); //$NON-NLS-1$
+		}
 		return sb.toString();
 	}
 

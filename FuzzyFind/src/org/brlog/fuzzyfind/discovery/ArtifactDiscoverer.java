@@ -12,13 +12,14 @@ import org.brlog.fuzzyfind.connector.CredentialScrubber;
 import org.brlog.fuzzyfind.connector.IsConnector;
 import org.brlog.fuzzyfind.connector.IsEnrichmentSource;
 import org.brlog.fuzzyfind.connector.ScheduledTask;
+import org.brlog.fuzzyfind.exclusion.PackageExclusions;
 import org.brlog.fuzzyfind.model.PackageInfo;
 import org.brlog.fuzzyfind.model.PackageScanResult;
 import org.brlog.fuzzyfind.model.ScanStatus;
 import org.brlog.fuzzyfind.model.ServerProfile;
 
 /**
- * Enumerates packages (dropping excluded and disabled ones) and scans each with {@link PackageScanner}. Results are
+ * Enumerates packages (dropping excluded ones BEFORE any request for them, and disabled ones) and scans each with {@link PackageScanner}. Results are
  * handed to a {@link DiscoveryListener} package by package; this class never touches the index. Failure policy:
  * per-package problems (FORBIDDEN, TIMEOUT, PROTOCOL, UNSUPPORTED, isolated NETWORK) mark that package and go on;
  * AUTH or TLS anywhere, or several unreachable packages in a row, abort the scan as FAILED.
@@ -30,11 +31,23 @@ public final class ArtifactDiscoverer {
 		this.options = options == null ? DiscoveryOptions.defaults() : options;
 	}
 
+	/** Only the profile's explicit exclusion list applies. */
 	public DiscoveryResult discover(IsConnector connector, ServerProfile profile, CancellationToken cancel,
 			DiscoveryListener listener) {
+		return discover(connector, profile, PackageExclusions.forProfile(List.of(), profile), cancel, listener);
+	}
+
+	/**
+	 * @param exclusions packages to leave out entirely (profile list plus global regexes, see
+	 *                   {@link PackageExclusions#forProfile}); they get no listing request and are reported through
+	 *                   {@link DiscoveryListener#packageExcluded} / {@link DiscoveryResult#excludedPackages()}
+	 */
+	public DiscoveryResult discover(IsConnector connector, ServerProfile profile, PackageExclusions exclusions,
+			CancellationToken cancel, DiscoveryListener listener) {
 		List<String> errors = new ArrayList<>();
 		List<PackageScanResult> results = new ArrayList<>();
 		List<String> skippedNames = new ArrayList<>();
+		List<String> excludedNames = new ArrayList<>();
 
 		List<PackageInfo> all;
 		try {
@@ -44,36 +57,41 @@ public final class ArtifactDiscoverer {
 			if (st == ScanStatus.FAILED) {
 				errors.add("Listing packages failed (" + e.kind() + "): " + e.getMessage());
 			}
-			return new DiscoveryResult(st, Collections.emptyList(), results, skippedNames, errors);
+			return new DiscoveryResult(st, Collections.emptyList(), results, skippedNames, excludedNames, errors);
 		}
 		if (all.isEmpty()) {
 			errors.add("The server returned no packages (wrong response format, or no permission to list them).");
-			return new DiscoveryResult(ScanStatus.FAILED, all, results, skippedNames, errors);
+			return new DiscoveryResult(ScanStatus.FAILED, all, results, skippedNames, excludedNames, errors);
 		}
 
 		List<PackageInfo> toScan = new ArrayList<>();
 		for (PackageInfo p : all) {
-			String reason = null;
-			if (profile.excludedPackages().contains(p.name())) {
-				reason = "excluded by profile";
+			java.util.Optional<String> why = exclusions.reason(p.name());
+			if (why.isPresent()) {
+				excludedNames.add(p.name());
+				listener.packageExcluded(p, why.get());
 			} else if (!p.enabled()) {
-				reason = "package is disabled";
-			}
-			if (reason != null) {
 				skippedNames.add(p.name());
-				listener.packageSkipped(p, reason);
+				listener.packageSkipped(p, "package is disabled");
 			} else {
 				toScan.add(p);
 			}
+		}
+		errors.addAll(exclusions.warnings());
+		if (!excludedNames.isEmpty() && excludedNames.size() == all.size()) {
+			errors.add("All " + all.size() + " packages are excluded by the exclusion rules; nothing was scanned and the index is now empty.");
 		}
 		listener.packagesListed(toScan.size(), skippedNames.size());
 
 		Enrichment enrichment = options.enrichment() ? fetchEnrichment(connector, cancel, errors) : Enrichment.NONE;
 		if (cancel.isCancelled()) {
-			return new DiscoveryResult(ScanStatus.CANCELLED, all, results, skippedNames, errors);
+			return new DiscoveryResult(ScanStatus.CANCELLED, all, results, skippedNames, excludedNames, errors);
 		}
 
 		PackageScanner scanner = new PackageScanner(connector, profile.id(), options, enrichment);
+		TypeResolver resolver = options.resolveTypes() && options.maxTypeRequests() > 0
+				? new TypeResolver(connector, options.maxTypeRequests())
+				: null;
 		int done = 0;
 		int networkStreak = 0;
 		int failedPackages = 0;
@@ -111,6 +129,20 @@ public final class ArtifactDiscoverer {
 			if (o.status() == ScanStatus.CANCELLED) {
 				overall = ScanStatus.CANCELLED;
 				break;
+			}
+			if (resolver != null && (o.status() == ScanStatus.SUCCESS || o.status() == ScanStatus.PARTIAL)) {
+				try {
+					o = resolver.resolve(o, cancel, listener);
+				} catch (ConnectorException e) {
+					errors.add("Scan aborted while resolving types in package '" + pkg.name() + "' (" + e.kind() + "): "
+							+ e.getMessage());
+					overall = ScanStatus.FAILED;
+					break;
+				}
+				if (cancel.isCancelled()) {
+					overall = ScanStatus.CANCELLED;
+					break;
+				}
 			}
 			results.add(new PackageScanResult(pkg.name(), o.status(), o.records().size(), o.durationMillis(),
 					o.message()));
@@ -152,12 +184,15 @@ public final class ArtifactDiscoverer {
 					overall = ScanStatus.PARTIAL; // some packages were read; only the budget ran out
 				}
 			}
+			if (resolver != null) {
+				errors.addAll(resolver.notes());
+			}
 			if (enrichment.unattributed() > 0) {
 				errors.add(enrichment.unattributed()
 						+ " scheduled task(s) reference services outside the scanned packages and were not indexed.");
 			}
 		}
-		return new DiscoveryResult(overall, all, results, skippedNames, errors);
+		return new DiscoveryResult(overall, all, results, skippedNames, excludedNames, errors);
 	}
 
 	/** Each optional listing fails independently; failure only adds a line to {@code errors}. */

@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.brlog.fuzzyfind.connector.CancellationToken;
 import org.brlog.fuzzyfind.connector.CredentialScrubber;
@@ -18,6 +19,7 @@ import org.brlog.fuzzyfind.connector.CredentialsProvider;
 import org.brlog.fuzzyfind.connector.IsConnectorFactory;
 import org.brlog.fuzzyfind.discovery.ArtifactDiscoverer;
 import org.brlog.fuzzyfind.discovery.DiscoveryOptions;
+import org.brlog.fuzzyfind.exclusion.ExclusionEntry;
 import org.brlog.fuzzyfind.index.IndexSnapshot;
 import org.brlog.fuzzyfind.index.IndexStore;
 import org.brlog.fuzzyfind.model.ProfileRepository;
@@ -57,10 +59,27 @@ public final class DefaultScanService implements ScanService {
 	public DefaultScanService(IsConnectorFactory connectors, Function<String, IndexStore> stores,
 			ProfileRepository profiles, Function<ServerProfile, CredentialsProvider> credentials,
 			DiscoveryOptions options) {
+		this(connectors, stores, profiles, credentials, options, List::of);
+	}
+
+	/** @param globalExclusions the global exclusion regexes, read at the start of every scan */
+	public DefaultScanService(IsConnectorFactory connectors, Function<String, IndexStore> stores,
+			ProfileRepository profiles, Function<ServerProfile, CredentialsProvider> credentials,
+			DiscoveryOptions options, Supplier<List<ExclusionEntry>> globalExclusions) {
+		this(connectors, stores, profiles, credentials, () -> new ArtifactDiscoverer(options), globalExclusions);
+	}
+
+	/**
+	 * @param discoverers creates the discoverer of each scan (so preference changes such as the type resolution switch
+	 *                    apply to the next scan)
+	 */
+	public DefaultScanService(IsConnectorFactory connectors, Function<String, IndexStore> stores,
+			ProfileRepository profiles, Function<ServerProfile, CredentialsProvider> credentials,
+			Supplier<ArtifactDiscoverer> discoverers, Supplier<List<ExclusionEntry>> globalExclusions) {
 		this.profiles = profiles;
 		this.stores = stores;
 		this.credentials = credentials;
-		this.runner = new ScanRunner(connectors, new ArtifactDiscoverer(options));
+		this.runner = new ScanRunner(connectors, discoverers, globalExclusions);
 	}
 
 	@Override

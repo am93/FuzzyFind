@@ -31,11 +31,17 @@ import org.junit.jupiter.api.Test;
 class ArtifactDiscovererTest {
 	private static final class Collector implements DiscoveryListener {
 		final List<String> skipped = new ArrayList<>();
+		final List<String> excluded = new ArrayList<>();
 		final List<PackageOutcome> outcomes = new ArrayList<>();
 
 		@Override
 		public void packageSkipped(PackageInfo info, String reason) {
 			skipped.add(info.name() + ":" + reason);
+		}
+
+		@Override
+		public void packageExcluded(PackageInfo info, String reason) {
+			excluded.add(info.name() + ":" + reason);
 		}
 
 		@Override
@@ -68,8 +74,10 @@ class ArtifactDiscovererTest {
 		Collector col = new Collector();
 		DiscoveryResult r = run(c, col, profile("Ex"), CancellationToken.NONE, DiscoveryOptions.defaults());
 		assertEquals(ScanStatus.SUCCESS, r.status());
-		assertEquals(List.of("Ex", "Off"), r.skippedPackages());
-		assertEquals(2, col.skipped.size());
+		assertEquals(List.of("Off"), r.skippedPackages());
+		assertEquals(List.of("Ex"), r.excludedPackages());
+		assertEquals(List.of("Ex:excluded by profile"), col.excluded);
+		assertEquals(1, col.skipped.size());
 		assertEquals(1, r.packageResults().size());
 		assertTrue(c.calls.stream().allMatch(s -> s.startsWith("A|")));
 		assertEquals(3, r.packages().size());

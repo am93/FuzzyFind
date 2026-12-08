@@ -197,6 +197,12 @@ public final class ResponseMapper {
 	/** Maps the result of a single node lookup ({@code node} object or the object itself). */
 	public static Optional<ArtifactRecord> node(Object root, String profileId, String packageName, String qualifiedName)
 			throws ConnectorException {
+		return node(root, profileId, packageName, qualifiedName, null);
+	}
+
+	/** @param survey optional collector of the raw type values seen (for the scan trace) */
+	public static Optional<ArtifactRecord> node(Object root, String profileId, String packageName, String qualifiedName,
+			TypeSurvey survey) throws ConnectorException {
 		checkError(root, NODE_LIST_KEYS);
 		Object n = root;
 		if (root instanceof Map && ((Map<?, ?>) root).containsKey("node")) {
@@ -212,7 +218,7 @@ public final class ResponseMapper {
 		if (!hasKey(copy, NODE_NAME_KEYS)) {
 			copy.put("name", qualifiedName);
 		}
-		addNode(l, copy, null, profileId, packageName, ns, null, null);
+		addNode(l, copy, null, profileId, packageName, ns, null, survey);
 		return l.isEmpty() ? Optional.empty() : Optional.of(l.get(0));
 	}
 

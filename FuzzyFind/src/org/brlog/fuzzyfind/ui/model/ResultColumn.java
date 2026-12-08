@@ -4,14 +4,13 @@ import java.util.Comparator;
 
 import org.brlog.fuzzyfind.search.ScoredArtifact;
 
-/** Result table columns with their comparators. */
+/** Result table columns with their comparators. The description is searched and shown in the details dialog only. */
 public enum ResultColumn {
 	PACKAGE("Package", 140, Comparator.comparing((ScoredArtifact s) -> s.record().id().packageName().toLowerCase())),
 	TYPE("Type", 130, Comparator.comparing((ScoredArtifact s) -> s.record().type().displayName().toLowerCase())),
 	NAME("Name", 260, Comparator.comparing((ScoredArtifact s) -> s.record().displayName().toLowerCase())),
 	/** Folder path of the item relative to its package, '/' separated. */
-	PATH("Path", 240, Comparator.comparing((ScoredArtifact s) -> ArtifactFormat.relativePath(s.record()).toLowerCase())),
-	DESCRIPTION("Description", 260, Comparator.comparing((ScoredArtifact s) -> s.record().description().toLowerCase()));
+	PATH("Path", 240, Comparator.comparing((ScoredArtifact s) -> ArtifactFormat.relativePath(s.record()).toLowerCase()));
 
 	private final String title;
 	private final int width;

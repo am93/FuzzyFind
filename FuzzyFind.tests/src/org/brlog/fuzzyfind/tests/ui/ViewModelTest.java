@@ -225,8 +225,8 @@ class ViewModelTest {
 	// ---- columns, path, folders, scan report
 
 	@Test
-	void columnOrderIsPackageTypeNamePathDescription() {
-		assertEquals(List.of("Package", "Type", "Name", "Path", "Description"),
+	void columnOrderIsPackageTypeNamePathAndThereIsNoDescriptionColumn() {
+		assertEquals(List.of("Package", "Type", "Name", "Path"),
 				java.util.Arrays.stream(ResultColumn.values()).map(ResultColumn::title).toList());
 	}
 

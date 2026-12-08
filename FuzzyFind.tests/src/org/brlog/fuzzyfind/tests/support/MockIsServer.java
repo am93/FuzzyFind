@@ -73,6 +73,7 @@ public final class MockIsServer implements AutoCloseable {
 	private final boolean tls;
 	private final List<String> log = Collections.synchronizedList(new ArrayList<>());
 	private final Map<String, Response> overrides = new ConcurrentHashMap<>();
+	private final Map<String, Response> nodeOverrides = new ConcurrentHashMap<>();
 	private final AtomicInteger badAuth = new AtomicInteger();
 	private volatile String expectedAuth = "Basic "
 			+ Base64.getEncoder().encodeToString((USER + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
@@ -131,6 +132,11 @@ public final class MockIsServer implements AutoCloseable {
 	/** Pass null for pkg/ns to match any. Namespace "" is the package root. */
 	public void override(String service, String pkg, String ns, Response r) {
 		overrides.put(key(service, pkg, ns), r);
+	}
+
+	/** Answer of {@code wm.server.ns:getNode} for one fully qualified name ({@code name=} parameter). */
+	public void overrideNode(String qualifiedName, Response r) {
+		nodeOverrides.put(qualifiedName, r);
 	}
 
 	public void removeOverride(String service, String pkg, String ns) {
@@ -200,7 +206,10 @@ public final class MockIsServer implements AutoCloseable {
 			Map<String, String> q = query(rawQuery);
 			String pkg = q.get("package");
 			String ns = q.containsKey("interface") ? q.get("interface") : "";
-			Response r = overrides.get(key(service, pkg, ns));
+			Response r = service.equals("wm.server.ns:getNode") ? nodeOverrides.get(q.get("name")) : null;
+			if (r == null) {
+				r = overrides.get(key(service, pkg, ns));
+			}
 			if (r == null) {
 				r = overrides.get(key(service, pkg, null));
 			}

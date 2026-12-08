@@ -8,6 +8,11 @@ public final class DiscoveryOptions {
 	private final int maxConsecutiveNetworkFailures;
 	private final boolean enrichment;
 	private final int maxTotalArtifacts;
+	private final boolean resolveTypes;
+	private final int maxTypeRequests;
+
+	/** Default cap of extra {@code getNode} requests per scan used to classify items the listing left untyped. */
+	public static final int DEFAULT_MAX_TYPE_REQUESTS = 20_000;
 
 	public DiscoveryOptions(int maxDepth, int maxArtifactsPerPackage, int maxNodeFailuresPerPackage,
 			int maxConsecutiveNetworkFailures, boolean enrichment) {
@@ -20,6 +25,15 @@ public final class DiscoveryOptions {
 
 	public DiscoveryOptions(int maxDepth, int maxArtifactsPerPackage, int maxNodeFailuresPerPackage,
 			int maxConsecutiveNetworkFailures, boolean enrichment, int maxTotalArtifacts) {
+		this(maxDepth, maxArtifactsPerPackage, maxNodeFailuresPerPackage, maxConsecutiveNetworkFailures, enrichment,
+				maxTotalArtifacts, true, DEFAULT_MAX_TYPE_REQUESTS);
+	}
+
+	public DiscoveryOptions(int maxDepth, int maxArtifactsPerPackage, int maxNodeFailuresPerPackage,
+			int maxConsecutiveNetworkFailures, boolean enrichment, int maxTotalArtifacts, boolean resolveTypes,
+			int maxTypeRequests) {
+		this.resolveTypes = resolveTypes;
+		this.maxTypeRequests = Math.max(0, maxTypeRequests);
 		this.maxTotalArtifacts = Math.max(1, maxTotalArtifacts);
 		this.maxDepth = Math.max(1, maxDepth);
 		this.maxArtifactsPerPackage = Math.max(1, maxArtifactsPerPackage);
@@ -65,13 +79,31 @@ public final class DiscoveryOptions {
 		return enrichment;
 	}
 
+	/**
+	 * Whether items the listing reports WITHOUT any type value are looked up one by one with the read-only
+	 * {@code wm.server.ns:getNode} (extra requests, sequential, cancellable).
+	 */
+	public boolean resolveTypes() {
+		return resolveTypes;
+	}
+
+	/** Most {@code getNode} requests of one scan; items beyond the cap stay Unclassified. */
+	public int maxTypeRequests() {
+		return maxTypeRequests;
+	}
+
 	public DiscoveryOptions withMaxTotalArtifacts(int v) {
 		return new DiscoveryOptions(maxDepth, maxArtifactsPerPackage, maxNodeFailuresPerPackage,
-				maxConsecutiveNetworkFailures, enrichment, v);
+				maxConsecutiveNetworkFailures, enrichment, v, resolveTypes, maxTypeRequests);
 	}
 
 	public DiscoveryOptions withEnrichment(boolean v) {
 		return new DiscoveryOptions(maxDepth, maxArtifactsPerPackage, maxNodeFailuresPerPackage,
-				maxConsecutiveNetworkFailures, v, maxTotalArtifacts);
+				maxConsecutiveNetworkFailures, v, maxTotalArtifacts, resolveTypes, maxTypeRequests);
+	}
+
+	public DiscoveryOptions withTypeResolution(boolean resolve, int maxRequests) {
+		return new DiscoveryOptions(maxDepth, maxArtifactsPerPackage, maxNodeFailuresPerPackage,
+				maxConsecutiveNetworkFailures, enrichment, maxTotalArtifacts, resolve, maxRequests);
 	}
 }

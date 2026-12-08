@@ -7,8 +7,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Immutable summary of one scan of a profile: overall status, per-package results, error messages and skipped
- * packages (excluded or disabled). All text is credential-scrubbed by the producer.
+ * Immutable summary of one scan of a profile: overall status, per-package results, error messages, skipped packages
+ * (disabled on the server; their previous artifacts are carried over) and excluded packages (by the profile's list or a
+ * global regex; not scanned, NOT kept in the index). All text is credential-scrubbed by the producer.
  */
 public final class ScanReport {
 	private final String profileId;
@@ -17,6 +18,7 @@ public final class ScanReport {
 	private final Instant endedAt;
 	private final List<PackageScanResult> packageResults;
 	private final List<String> skippedPackages;
+	private final List<String> excludedPackages;
 	private final List<String> errors;
 	private final String serverFingerprint;
 
@@ -32,12 +34,24 @@ public final class ScanReport {
 	public ScanReport(String profileId, ScanStatus status, Instant startedAt, Instant endedAt,
 			List<PackageScanResult> packageResults, List<String> skippedPackages, List<String> errors,
 			String serverFingerprint) {
+		this(profileId, status, startedAt, endedAt, packageResults, skippedPackages, errors, serverFingerprint,
+				List.of());
+	}
+
+	/**
+	 * @param excludedPackages packages dropped by exclusion rules (profile list or global regex); distinct from
+	 *                         {@code skippedPackages}, whose previous artifacts are kept
+	 */
+	public ScanReport(String profileId, ScanStatus status, Instant startedAt, Instant endedAt,
+			List<PackageScanResult> packageResults, List<String> skippedPackages, List<String> errors,
+			String serverFingerprint, List<String> excludedPackages) {
 		this.profileId = Objects.requireNonNull(profileId, "profileId");
 		this.status = Objects.requireNonNull(status, "status");
 		this.startedAt = Objects.requireNonNull(startedAt, "startedAt");
 		this.endedAt = Objects.requireNonNull(endedAt, "endedAt");
 		this.packageResults = copy(packageResults);
 		this.skippedPackages = copy(skippedPackages);
+		this.excludedPackages = copy(excludedPackages);
 		this.errors = copy(errors);
 		this.serverFingerprint = serverFingerprint == null ? "" : serverFingerprint;
 	}
@@ -55,7 +69,7 @@ public final class ScanReport {
 	/** Same report with another error list (all other fields kept). */
 	public ScanReport withErrors(List<String> newErrors) {
 		return new ScanReport(profileId, status, startedAt, endedAt, packageResults, skippedPackages, newErrors,
-				serverFingerprint);
+				serverFingerprint, excludedPackages);
 	}
 
 	private static <T> List<T> copy(List<T> l) {
@@ -87,9 +101,17 @@ public final class ScanReport {
 		return packageResults;
 	}
 
-	/** Names of packages not scanned (excluded by the profile or disabled). Unmodifiable. */
+	/** Names of packages not scanned because they are disabled on the server (previous artifacts are kept). Unmodifiable. */
 	public List<String> skippedPackages() {
 		return skippedPackages;
+	}
+
+	/**
+	 * Names of packages not scanned and not kept because the profile's exclusion list or a global exclusion regex
+	 * matches them. Unmodifiable; empty for reports written before the field existed.
+	 */
+	public List<String> excludedPackages() {
+		return excludedPackages;
 	}
 
 	/** Scrubbed error messages. Unmodifiable. */
@@ -129,12 +151,13 @@ public final class ScanReport {
 		return profileId.equals(r.profileId) && status == r.status && startedAt.equals(r.startedAt)
 				&& endedAt.equals(r.endedAt) && packageResults.equals(r.packageResults)
 				&& skippedPackages.equals(r.skippedPackages) && errors.equals(r.errors)
-				&& serverFingerprint.equals(r.serverFingerprint);
+				&& serverFingerprint.equals(r.serverFingerprint) && excludedPackages.equals(r.excludedPackages);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(profileId, status, startedAt, endedAt, packageResults, skippedPackages, errors, serverFingerprint);
+		return Objects.hash(profileId, status, startedAt, endedAt, packageResults, skippedPackages, errors, serverFingerprint,
+				excludedPackages);
 	}
 
 	@Override

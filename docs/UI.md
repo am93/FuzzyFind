@@ -11,7 +11,8 @@ Status: the UI is **compiled and code reviewed, but has NOT been run in a live E
    top-level namespaces). All filter values come from the local index; no server calls.
 3. Inline message line (errors/warnings/info; also written to the Eclipse log, scrubbed).
 4. Results table (virtual), columns in this order: **Package**, **Type** (icon + text), **Name** (matching characters
-   bold), **Path**, **Description** (optional; can be hidden in preferences). Path is the folder path of the item
+   bold), **Path**. There is no Description column (descriptions are still indexed, searched and shown in the details
+   dialog and tooltip; an old "show description" preference is ignored). Path is the folder path of the item
    relative to its package with `/` separators (`a.b.c:svc` shows `a/b/c`; an item at the package root shows `/`).
    Match highlighting in Path is drawn only when the match offsets map onto it. Folders are not items: they are
    never listed, counted, offered in the Type filter, or shown in details (they may still exist in an index written by an older build).
@@ -57,8 +58,18 @@ indexed metadata, including the raw `rawType`, `rawSubType`, `svcSubType`, `node
 
 ## Preferences (Window > Preferences > FuzzyFind)
 
-- **General**: result limit (200), search delay (150 ms), default type filter, show description column, highlight
-  matches, max parallel scan requests (advisory, default 1), default timeouts for new servers.
+- **General**: result limit (200), search delay (150 ms), default type filter, highlight
+  matches, max parallel scan requests (advisory, default 1), default timeouts for new servers, **Resolve unclassified
+  types with extra requests** (default on) with **Max extra type requests per scan** (default 20,000). While types
+  are resolved the status line reads "... Resolving types (n/N)".
+- **Exclusions**: list of regular expressions (Add... / Edit... with inline validation / Remove / Up / Down, a check box per
+  entry). A package whose whole name matches an enabled entry is neither scanned nor cached; match is case-sensitive,
+  `(?i)` makes an entry case-insensitive (examples `Wm.*`, `.*Test`, `(?i)^zz.*`). Test area: a package name field shows
+  the matching entries; a server combo shows "Would exclude N of M packages" and the list of excluded names from the local
+  index (no server calls); patterns that exceed the match budget show a warning. **Purge excluded packages from cache now...**
+  saves the list and removes the artifacts of excluded packages from the cache of all servers in a background job
+  (servers with a running scan are skipped and reported). The search view hides excluded packages at once (results, Package
+  filter, `Indexed: N items`) and refreshes when preferences or a profile's exclusion list change.
 - **Servers**: table plus Add / Edit / Remove. Fields: name, protocol, host, port, user, password, excluded packages,
   connect/read timeout. **Test connection** is NOT on this page: it is a button in the Add/Edit profile dialog (tests the
   values typed there, including an unsaved password) and in the search view (tests the selected server). Both run in a

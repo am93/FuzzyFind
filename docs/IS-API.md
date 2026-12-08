@@ -44,7 +44,8 @@ object without any known list key, a JSON scalar; typical for proxy or login pag
 never an empty list; only `{}`, `[]` and an explicit empty list mean "nothing here". Also assumed: HTTP 404 for a missing service
 (mapped to UNSUPPORTED), 401 bad credentials, 403 ACL denial; UTF-8 bodies; one level per `getNodeList` call (the walk recurses, see A13).
 
-Not done (deliberately): no per-node `getNode` calls during scans (expensive; descriptions/dates only when the listing has
+Type resolution: `getNode` IS called, but only for items whose listing entry carries no type value at all (see "Resolving
+types" below); other per-node calls are not made (expensive; descriptions/dates only when the listing has
 them), no paging (none found), no retries/backoff, no proxy configuration beyond the JVM default, no cluster handling
 (scheduler lists only the contacted node).
 
@@ -120,7 +121,21 @@ Enrichment listings (triggers, schedules, connections) are optional: failure is 
 Per-folder failure of any kind except AUTH/TLS (FORBIDDEN, TIMEOUT, PROTOCOL, UNSUPPORTED, NETWORK): folder skipped, package PARTIAL; 25 skipped folders or an unreadable package root: package FAILED. Hitting the depth (64) or artifact (500,000) limit: PARTIAL. If every package FAILED the scan is FAILED, otherwise any PARTIAL/FAILED package makes it PARTIAL. AUTH or TLS
 anywhere, or 3 consecutive NETWORK-failed packages: scan FAILED. Zero packages returned: FAILED. The index contract has no
 carry-over call, so the scan copies the previous artifacts of FAILED packages (and of skipped subtrees of PARTIAL packages)
-into the new generation. Only SUCCESS/PARTIAL are committed.
+into the new generation. Only SUCCESS/PARTIAL are committed. Packages excluded by the profile list or a global regex
+are NOT in this carry-over: they get no request, are not written and their previous artifacts are dropped; packages that
+are merely disabled on the server keep theirs (`ScanReport.excludedPackages()` versus `skippedPackages()`).
+
+### Resolving types with getNode (assumption A18, UNVERIFIED against a live server)
+
+`getNodeList` may report no `nodeType`/`svcType` for an item (observed on IS 11.1 for document types: shown as
+"Unclassified"). For exactly those items the scan calls the read-only `wm.server.ns:getNode?name=<ns:name>` (sequential,
+cancellable, at most `maxTypeRequests` per scan, default 20,000; results of the previous index are reused; after 10
+failures in a row the scan stops asking). The answer is read tolerantly: the node object may be nested under `node` or be
+the top-level object, with the `node.ndf` key spelling (`node_type`, `svc_type`, `svc_subtype`, `node_subtype`; research
+note: `node_type=record` document type, `schema`, `webServiceDescriptor`, services via `svc_type`), and goes through the same
+`NodeTypeMapping`. A failure, a 404/UNSUPPORTED answer or an answer without type values leaves the item Unclassified and
+counts it in the report ("N items could not be classified"); no type is ever guessed from the item's name. The scan trace
+records the request shape, the first answer's body and a survey of the type combinations seen in `getNode` answers.
 
 ## Capturing real fixtures (read-only)
 

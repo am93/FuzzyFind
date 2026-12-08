@@ -31,7 +31,7 @@ against them and they change only by agreement with the lead.
 ## Data flow
 
     IS server --(HTTP/HTTPS, allowlisted read-only services)--> IsConnector
-       -> ScanService -> ScanRunner -> ArtifactDiscoverer: listPackages, drop excluded/disabled,
+       -> ScanService -> ScanRunner -> ArtifactDiscoverer: listPackages, drop excluded (no request, artifacts dropped) / disabled (artifacts kept),
           listChildren per folder (folders -> leaves), optional trigger/schedule/connection enrichment
        -> IndexStore.beginGeneration(): addPackage / addArtifacts (new generation, invisible to readers)
        -> commit(ScanReport) only if status is SUCCESS or PARTIAL; atomic swap of CURRENT

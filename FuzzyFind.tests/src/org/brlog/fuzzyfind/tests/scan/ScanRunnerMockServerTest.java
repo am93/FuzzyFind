@@ -98,12 +98,13 @@ class ScanRunnerMockServerTest {
 		ScanReport r = scan(profile("PkgExcluded"));
 		assertEquals(ScanStatus.SUCCESS, r.status(), r.errors().toString());
 		assertEquals(2, r.packageResults().size());
-		assertEquals(java.util.List.of("PkgOff", "PkgExcluded"), r.skippedPackages());
+		assertEquals(java.util.List.of("PkgOff"), r.skippedPackages()); // disabled: previous artifacts are kept
+		assertEquals(java.util.List.of("PkgExcluded"), r.excludedPackages()); // excluded: dropped from the index
 		assertEquals(1, store.commits);
 		try (IndexSnapshot s = store.openCurrent().get()) {
 			assertEquals(1, s.generation());
 			assertEquals(12, s.artifacts().size(), names(s).toString()); // items only: folders are not indexed
-			assertEquals(4, s.artifacts().packages().size());
+			assertEquals(3, s.artifacts().packages().size()); // PkgExcluded is not in the index
 			assertTrue(s.report().isPresent());
 			ArtifactRecord trg = s.artifacts().get(new ArtifactId("s1", "PkgA", "pkga.util:orderTrigger")).get();
 			assertEquals(ArtifactType.TRIGGER, trg.type());

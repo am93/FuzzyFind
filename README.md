@@ -7,7 +7,7 @@ then answers every keystroke from that local index, so searching works instantly
 It is **strictly read-only** towards the server: it only sends HTTP GET requests to a fixed allowlist of seven list/get
 services and never creates, changes, deletes, locks or runs anything.
 
-> **Status: early version (0.3.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
+> **Status: early version (0.4.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
 > See [Verification status](#verification-status) before relying on any statement below.
 
 ## Contents
@@ -156,7 +156,7 @@ If your default JDK is not 17, point `JAVA_HOME` at a JDK 17 for the command, fo
 Results:
 
 - p2 repository: `FuzzyFindRepository/target/repository`
-- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.3.0-SNAPSHOT.zip`
+- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.4.0-SNAPSHOT.zip`
 
 More build details: [BUILD.md](BUILD.md).
 
@@ -165,7 +165,7 @@ More build details: [BUILD.md](BUILD.md).
 Install as a local p2 repository (this is how a build is tested; no update site is published):
 
 1. Build (above). If the repository lives on another machine, unzip
-   `org.brlog.fuzzyfind.repository-0.3.0-SNAPSHOT.zip` there.
+   `org.brlog.fuzzyfind.repository-0.4.0-SNAPSHOT.zip` there.
 2. In Designer: **Help > Install New Software...**
 3. Click **Add...**, then **Local...**, choose the directory `FuzzyFindRepository/target/repository`, give it a name
    (for example "FuzzyFind local") and confirm.
@@ -199,7 +199,7 @@ Add profiles under **Window > Preferences > FuzzyFind > Servers**:
 | Port | 1 to 65535 |
 | User | IS user name |
 | Password | Stored in Eclipse Secure Storage, never in the profile; leave empty on edit to keep the stored one; a "Remove the stored password" option exists |
-| Excluded packages | Packages that are never scanned |
+| Excluded packages | Exact package names that are never scanned and not kept in the cache (see also the regular expression exclusions below) |
 | Connect / read timeout | 1 to 3600 seconds (defaults 10 and 60) |
 
 **Test connection** (profile dialog and the view; not the Servers preference page) sends one read-only request, `packageList`, and shows
@@ -273,9 +273,45 @@ package; the button turns into **Cancel Scan**. Only one scan per profile runs a
 **Rescanning is manual only.** There is no automatic or scheduled refresh, and the index does not notice changes made on
 the server. Rescan after packages or services were added, renamed or deleted.
 
-**What a scan does.** It lists the packages (excluded and disabled packages are skipped), then lists every package folder
-by folder down to the leaves, one request per folder (no per-artifact requests), and optionally fetches trigger, scheduler and adapter
-connection details once per scan.
+**What a scan does.** It lists the packages (excluded and disabled packages are skipped; no request at all is made for
+an excluded package), then lists every package folder by folder down to the leaves, one request per folder, and optionally
+fetches trigger, scheduler and adapter connection details once per scan. Items for which the listing reports no type at
+all ("Unclassified") are then looked up one by one with the read-only `wm.server.ns:getNode` (see "Resolving types").
+
+**Resolving types.** If `getNodeList` leaves an item without any type value, the scan asks `getNode?name=<qualified name>`
+for it and maps the answer (the `node.ndf` spelling: `node_type=record` for document types, `schema`, `svc_type` for
+services, ...) with the usual type table; the node may be nested under `node` or sit at the top level. Nothing is ever
+guessed from names: an item whose lookup fails or carries no type stays Unclassified and the report says "N items could not
+be classified". The lookups are sequential and cancellable; the status line shows "Resolving types (n/N)". Results of the
+previous index are reused (a rescan does not repeat the requests for items already resolved). Preferences > FuzzyFind:
+"Resolve unclassified types with extra requests" (default on) and "Max extra type requests per scan" (default 20,000;
+beyond it items stay Unclassified and the report says so). After 10 failed lookups in a row the scan stops asking. The scan
+trace lists the `getNode` request shape, a sample of the first answer and a survey of the types it produced.
+
+### Excluding packages by regular expression
+
+Preferences > FuzzyFind > **Exclusions** holds a list of regular expressions (Add / Edit / Remove / Up / Down, a check box
+per entry). A package whose **whole name** matches any enabled entry (`Matcher.matches()`) is excluded: it is not scanned
+(no request is made for it) and it is not saved in the cache; artifacts of such packages already in the cache are removed
+by the next scan or at once by **Purge excluded packages from cache now**. Matching is case-sensitive (IS package names
+are); put `(?i)` in front for a case-insensitive entry. Examples: `Wm.*` (every package starting with Wm), `.*Test`
+(ending in Test), `(?i)^zz.*` (starting with zz in any case), `(Default|WmRoot)`. Entries are validated when typed (blank,
+control characters and invalid syntax are refused with the message shown inline). The page has a **Test** area: type a
+package name to see which entries match it, and pick a server to see "Would exclude N of M packages" from its local index
+(no server calls). The server profile's own list of exact excluded names is combined with the regexes (either excludes).
+The search view hides artifacts of excluded packages immediately (results, Package filter and the `Indexed: N items`
+count) and refreshes when the list or a profile's exclusions change; no rescan is needed for that. The purge button saves
+the list and writes a new cache generation without the excluded packages, in a background job; it skips (and reports) a
+server whose scan is running. Safety: matching reads the package name through a guard that aborts after about 1,000,000
+character reads or 50 ms; a pattern that trips it is treated as "no match", is switched off for that scan and shown as a
+warning in the Exclusions page and in the scan report (and an invalid stored entry is skipped with a warning, never an
+exception). Note that JDK 17 happens to evaluate the classic `(a+)+$` quickly; `((a+)+)+$` or `(.*a){20}` still trip the guard.
+
+**Excluded versus disabled.** An *excluded* package (profile list or regex) is dropped: its previous artifacts are NOT
+carried over and it is not in the new index; the scan report lists it under "Packages excluded". A package that is merely
+*disabled* on the server, or that FAILED in this scan, keeps its previous artifacts (reported under "Packages skipped").
+The "dropped below 50%" and "read nothing" guards are computed against the previous artifacts of the non-excluded packages
+only, so excluding packages never trips them.
 
 | Result | Meaning | Index |
 |---|---|---|
@@ -309,10 +345,10 @@ Further rules:
   newest generation and one predecessor are kept. A crash or kill leaves either the old or the new index (verified on macOS only; best effort on Windows and
   network file systems; the rename is retried a few times). If the cache
   is damaged, FuzzyFind falls back to the older generation or treats the index as absent (rescan).
-- Artifacts of packages that are excluded by the profile or disabled on the server are **not removed** from an existing
-  index by a rescan (their previous artifacts are kept whole); use Clear cache and rescan to drop them. Likewise a
-  package that really becomes empty on the server stays Partial (its old artifacts are kept) until the cache is cleared
-  or the package is excluded.
+- Artifacts of packages that are merely disabled on the server are **not removed** from an existing index by a rescan
+  (their previous artifacts are kept whole); packages excluded by the profile list or a regex ARE dropped at the next scan
+  (or by the purge button). A package that really becomes empty on the server stays Partial (its old artifacts are kept)
+  until the cache is cleared or the package is excluded.
 - The cache can be deleted at any time (view menu "Clear cache...", Preferences > FuzzyFind > Cache); it only needs
   rescanning. Clear cache and Remove profile run as background jobs: they cancel and wait for running scans, delete in a
   safe order (for Remove: password, then cache, then the profile) and abort on the first failure, leaving the profile
@@ -382,8 +418,8 @@ The exact mapping rules (A1 to A11) are in [docs/IS-API.md](docs/IS-API.md) and 
 - **"Open in Designer" does not work:** it is disabled, Enter and double-click show a hint. No public Designer API was
   found. Copy the name and use Designer's own search. An extension point (`org.brlog.fuzzyfind.artifactOpener`) exists
   for a separate opener bundle.
-- Manual rescans only; no change tracking, no incremental scan, no per-artifact details (`getNode` is allowlisted but
-  not called during scans), no paging, no request retries or backoff (only the index file rename is retried), no proxy settings beyond the JVM defaults, no cluster
+- Manual rescans only; no change tracking, no incremental scan, no per-artifact details (`getNode` is called during scans only for
+  items the listing leaves untyped), no paging, no request retries or backoff (only the index file rename is retried), no proxy settings beyond the JVM defaults, no cluster
   handling (schedules list only the contacted node).
 - Search works on one server profile at a time (the one selected in the view). Profiles are stored per Eclipse
   workspace (workspace preferences), not shared between workspaces.

@@ -81,9 +81,22 @@ coarse cases. At `commit(report)` the previous current generation is consulted p
 | package `SUCCESS` | previous artifacts dropped; only newly added ones remain (stale, removed or renamed artifacts vanish) |
 | package `FAILED` | previous artifacts kept unless the new generation re-added the same id (new wins) |
 | package `PARTIAL` | NOT carried by the store: the scanner has already written fresh records plus exactly the previous records below the folders it could not read (skipping every id it read fresh) |
-| listed in `skippedPackages` and no package result | previous artifacts kept (packages are therefore also kept when excluded or disabled; remove the profile cache to drop them) |
+| listed in `skippedPackages` (packages disabled on the server) and no package result | previous artifacts kept |
+| listed in `excludedPackages` (profile list or global regex) or not mentioned at all | dropped, and the package is not written to the new generation; the scanner makes no request for it |
 | not mentioned anywhere | dropped (package no longer exists) |
 | any package, but the previous generation's report has a different `serverFingerprint` than the new report | NOTHING carried over (the profile now points to another server); a missing fingerprint on either side counts as "same" |
+
+Report format: `ScanReport.excludedPackages()` is stored as an OPTIONAL trailing field of the report (after the server
+fingerprint, which is then written even when empty) and only when the list is non-empty. Indexes of scans without
+exclusions are therefore byte-identical to those of earlier builds, and a new build reads old indexes unchanged (empty
+list). An OLD build opening a generation that contains the field treats it as unreadable ("trailing bytes") and falls back
+to the previous generation or asks for a rescan; the cache is rebuildable, so the format version is not bumped. A cache
+purge (`ExclusionPurger`) is a normal `beginGeneration`/`commit` whose report is the previous one minus the purged packages
+(their results and skipped entries removed, names added to `excludedPackages`), so readers switch atomically and a
+concurrent scan or second writer makes one of them fail cleanly ("busy").
+
+Scanner guards compute the previous total on the non-excluded packages only (see below). Items resolved with `getNode`
+carry `typeSource=getNode` in `extra` next to the usual raw type values.
 
 `PackageInfo` of kept packages is carried over unless the scanner supplied a fresh one. Scanner-side guards (see
 `ScanRunner`): a package that returns zero artifacts although the previous index had some is treated as PARTIAL and

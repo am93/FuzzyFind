@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import org.brlog.fuzzyfind.exclusion.PackageExclusions;
 import org.brlog.fuzzyfind.index.ArtifactIndex;
 import org.brlog.fuzzyfind.model.ArtifactRecord;
 import org.brlog.fuzzyfind.model.ArtifactType;
@@ -32,16 +33,26 @@ public final class FilterOptions {
 
 	/** One pass over the index; top-level namespace segments are offered, deeper ones are typed by hand. */
 	public static FilterOptions from(ArtifactIndex index) {
+		return from(index, PackageExclusions.none());
+	}
+
+	/** As {@link #from(ArtifactIndex)}, leaving out items and package names of excluded packages (view-level filter). */
+	public static FilterOptions from(ArtifactIndex index, PackageExclusions exclusions) {
 		TreeMap<String, ArtifactType> types = new TreeMap<>();
 		Set<String> packages = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 		Set<String> ns = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 		for (PackageInfo p : index.packages()) {
-			packages.add(p.name());
+			if (!exclusions.isExcluded(p.name())) {
+				packages.add(p.name());
+			}
 		}
 		int items = 0;
 		for (ArtifactRecord r : index) {
 			if (!ItemFilter.isItem(r)) {
 				continue; // folders are not items: no type choice, no namespace choice, not counted
+			}
+			if (exclusions.isExcluded(r.id().packageName())) {
+				continue; // hidden at once; the next scan or a purge removes it from the cache
 			}
 			items++;
 			types.putIfAbsent(r.type().id(), r.type());

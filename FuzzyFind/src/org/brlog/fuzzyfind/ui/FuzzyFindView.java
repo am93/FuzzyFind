@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import org.brlog.fuzzyfind.Activator;
 import org.brlog.fuzzyfind.FuzzyFindServices;
+import org.brlog.fuzzyfind.exclusion.PackageExclusions;
 import org.brlog.fuzzyfind.index.ArtifactIndex;
 import org.brlog.fuzzyfind.index.IndexSnapshot;
 import org.brlog.fuzzyfind.index.IndexStore;
@@ -14,6 +15,7 @@ import org.brlog.fuzzyfind.model.ArtifactRecord;
 import org.brlog.fuzzyfind.model.ScanReport;
 import org.brlog.fuzzyfind.model.ScanStatus;
 import org.brlog.fuzzyfind.model.ServerProfile;
+import org.brlog.fuzzyfind.prefs.ExclusionSettings;
 import org.brlog.fuzzyfind.prefs.GeneralSettings;
 import org.brlog.fuzzyfind.scan.ScanAlreadyRunningException;
 import org.brlog.fuzzyfind.scan.ScanListener;
@@ -27,6 +29,7 @@ import org.brlog.fuzzyfind.ui.model.ArtifactFormat;
 import org.brlog.fuzzyfind.ui.model.Debouncer;
 import org.brlog.fuzzyfind.ui.model.FilterOptions;
 import org.brlog.fuzzyfind.ui.model.ItemFilter;
+import org.brlog.fuzzyfind.ui.model.PackageExclusionFilter;
 import org.brlog.fuzzyfind.ui.model.IconKeys;
 import org.brlog.fuzzyfind.ui.model.QuerySequencer;
 import org.brlog.fuzzyfind.ui.model.ResultColumn;
@@ -121,6 +124,8 @@ public class FuzzyFindView extends ViewPart {
 	private IndexSnapshot snapshot;
 	private ArtifactIndex index;
 	private FilterOptions options = FilterOptions.empty();
+	/** Exclusion rules (global regexes + profile list) the shown options/results were computed with. */
+	private PackageExclusions exclusions = PackageExclusions.none();
 	private List<ScoredArtifact> relevance = List.of();
 	private ScanReport shownReport;
 	private Connection connection = Connection.NO_SERVER;
@@ -223,6 +228,18 @@ public class FuzzyFindView extends ViewPart {
 		}
 
 		@Override
+		public void cacheChanged(String profileId) {
+			if (disposed || display.isDisposed()) {
+				return;
+			}
+			display.asyncExec(() -> {
+				if (!disposed && (profileId == null || selectedProfile != null && selectedProfile.id().equals(profileId))) {
+					reloadIndex(false);
+				}
+			});
+		}
+
+		@Override
 		public void cacheCleared(String profileId) {
 			if (disposed || display.isDisposed()) {
 				return;
@@ -241,11 +258,17 @@ public class FuzzyFindView extends ViewPart {
 		if (!GeneralSettings.affectsView(e.getKey())) {
 			return;
 		}
+		final boolean exclusionsChanged = e.getKey() == null
+				|| GeneralSettings.EXCLUDED_PACKAGE_PATTERNS.equals(e.getKey());
 		if (!disposed && !display.isDisposed()) {
 			display.asyncExec(() -> {
 				if (!disposed) {
 					applySettings();
-					runSearchNow();
+					if (exclusionsChanged) {
+						reloadIndex(false); // recomputes counts and filter lists, then searches again
+					} else {
+						runSearchNow();
+					}
 				}
 			});
 		}
@@ -609,11 +632,15 @@ public class FuzzyFindView extends ViewPart {
 		boolean changed = now == null ? selectedProfile != null
 				: selectedProfile == null || !selectedProfile.id().equals(now.id());
 		boolean edited = !changed && now != null && !now.equals(selectedProfile);
+		boolean exclusionsEdited = edited && !now.excludedPackages().equals(selectedProfile.excludedPackages());
 		selectedProfile = now;
 		testButton.setEnabled(now != null);
 		if (changed) {
 			onProfileChanged();
 		} else if (edited) {
+			if (exclusionsEdited) {
+				reloadIndex(false); // the profile's exclusion list changed: hide/show packages without a rescan
+			}
 			updateStatus();
 		}
 		updateScanUi();
@@ -712,10 +739,11 @@ public class FuzzyFindView extends ViewPart {
 				Optional<IndexSnapshot> snap = Optional.empty();
 				FilterOptions fo = FilterOptions.empty();
 				String error = null;
+				final PackageExclusions ex = PackageExclusions.forProfile(ExclusionSettings.load(), p);
 				try {
 					snap = store.get().openCurrent();
 					if (snap.isPresent()) {
-						fo = FilterOptions.from(snap.get().artifacts());
+						fo = FilterOptions.from(snap.get().artifacts(), ex);
 					}
 				} catch (java.io.IOException | RuntimeException e) {
 					Activator.logWarning("Could not open the index", e); //$NON-NLS-1$
@@ -734,9 +762,13 @@ public class FuzzyFindView extends ViewPart {
 							return;
 						}
 						indexLoading = false;
+						exclusions = ex;
 						swapSnapshot(fs.orElse(null), ffo);
 						if (ferr != null) {
 							showMessage(IStatus.ERROR, ferr);
+						} else if (!ex.warnings().isEmpty()) {
+							showMessage(IStatus.WARNING, ex.warnings().get(0)
+									+ " Check Preferences > FuzzyFind > Exclusions."); //$NON-NLS-1$
 						}
 						onIndexChanged();
 					});
@@ -840,6 +872,9 @@ public class FuzzyFindView extends ViewPart {
 		}
 		b.namespacePrefix(namespaceCombo.getText().trim());
 		b.filter(ItemFilter.excludeFolders()); // folders are not items
+		if (exclusions.hasRules()) {
+			b.filter(new PackageExclusionFilter(exclusions)); // excluded packages are hidden even before a rescan
+		}
 		return b.build();
 	}
 
@@ -954,16 +989,6 @@ public class FuzzyFindView extends ViewPart {
 		GeneralSettings gs = GeneralSettings.load();
 		for (ResultLabelProvider lp : labelProviders) {
 			lp.setHighlight(gs.highlight());
-		}
-		TableColumn desc = columns.get(ResultColumn.DESCRIPTION.ordinal());
-		if (gs.showDescription()) {
-			if (desc.getWidth() == 0) {
-				desc.setWidth(ResultColumn.DESCRIPTION.defaultWidth());
-			}
-			desc.setResizable(true);
-		} else {
-			desc.setWidth(0);
-			desc.setResizable(false);
 		}
 		if (debouncer != null) {
 			debouncer.setDelayMillis(gs.debounceMs());

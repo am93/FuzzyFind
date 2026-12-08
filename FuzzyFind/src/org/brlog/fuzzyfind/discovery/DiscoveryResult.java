@@ -14,10 +14,17 @@ public final class DiscoveryResult {
 	private final List<PackageInfo> packages;
 	private final List<PackageScanResult> packageResults;
 	private final List<String> skippedPackages;
+	private final List<String> excludedPackages;
 	private final List<String> errors;
 
 	public DiscoveryResult(ScanStatus status, List<PackageInfo> packages, List<PackageScanResult> packageResults,
 			List<String> skippedPackages, List<String> errors) {
+		this(status, packages, packageResults, skippedPackages, List.of(), errors);
+	}
+
+	public DiscoveryResult(ScanStatus status, List<PackageInfo> packages, List<PackageScanResult> packageResults,
+			List<String> skippedPackages, List<String> excludedPackages, List<String> errors) {
+		this.excludedPackages = Collections.unmodifiableList(new ArrayList<>(excludedPackages));
 		this.status = status;
 		this.packages = Collections.unmodifiableList(new ArrayList<>(packages));
 		this.packageResults = Collections.unmodifiableList(new ArrayList<>(packageResults));
@@ -38,8 +45,14 @@ public final class DiscoveryResult {
 		return packageResults;
 	}
 
+	/** Disabled packages (not scanned, previous artifacts kept). */
 	public List<String> skippedPackages() {
 		return skippedPackages;
+	}
+
+	/** Packages dropped by exclusion rules (not scanned, previous artifacts NOT kept). */
+	public List<String> excludedPackages() {
+		return excludedPackages;
 	}
 
 	/** Scrubbed messages: fatal errors and unavailable optional enrichments. */

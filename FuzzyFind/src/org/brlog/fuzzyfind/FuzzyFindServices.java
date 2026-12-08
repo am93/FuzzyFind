@@ -22,6 +22,12 @@ import org.brlog.fuzzyfind.index.CacheLocator;
 import org.brlog.fuzzyfind.index.FileIndexStore;
 import org.brlog.fuzzyfind.index.IndexStore;
 import org.brlog.fuzzyfind.model.ServerProfile;
+import org.brlog.fuzzyfind.exclusion.ExclusionEntry;
+import org.brlog.fuzzyfind.exclusion.ExclusionPurger;
+import org.brlog.fuzzyfind.exclusion.PackageExclusions;
+import org.brlog.fuzzyfind.discovery.DiscoveryOptions;
+import org.brlog.fuzzyfind.prefs.ExclusionSettings;
+import org.brlog.fuzzyfind.prefs.GeneralSettings;
 import org.brlog.fuzzyfind.prefs.PreferenceProfileStorage;
 import org.brlog.fuzzyfind.prefs.ProfilesStore;
 import org.brlog.fuzzyfind.scan.DefaultScanService;
@@ -64,6 +70,10 @@ public final class FuzzyFindServices {
 
 		/** Deletion finished (also after a partial failure). {@code profileId} null = all profiles. */
 		void cacheCleared(String profileId);
+
+		/** The current index of the profile was replaced by a new generation outside a scan (cache purge). */
+		default void cacheChanged(String profileId) {
+		}
 	}
 
 	private FuzzyFindServices() {
@@ -130,7 +140,12 @@ public final class FuzzyFindServices {
 	private void wire() {
 		connectorFactory = new HttpInvokeConnectorFactory();
 		searchEngine = new FuzzySearchEngine();
-		scanService = new DefaultScanService(connectorFactory, this::storeFor, profiles, profile -> credentials);
+		scanService = new DefaultScanService(connectorFactory, this::storeFor, profiles, profile -> credentials,
+				() -> {
+					GeneralSettings gs = GeneralSettings.load();
+					return new org.brlog.fuzzyfind.discovery.ArtifactDiscoverer(DiscoveryOptions.defaults()
+							.withTypeResolution(gs.resolveTypes(), gs.maxTypeRequests()));
+				}, ExclusionSettings::load);
 	}
 
 	private IndexStore createIndexStore(String profileId) {
@@ -295,6 +310,54 @@ public final class FuzzyFindServices {
 		if (failure != null) {
 			throw failure;
 		}
+	}
+
+	/**
+	 * Removes the artifacts of excluded packages (profile list plus the given global regexes) from the cached index of
+	 * every profile, without a scan and without contacting any server. Profiles with a running scan are left alone and
+	 * reported. BLOCKING (index I/O): call from a background thread, never the UI thread. Open views are notified.
+	 *
+	 * @return one human readable line per profile
+	 */
+	public List<String> purgeExcludedPackages(List<ExclusionEntry> globalEntries) {
+		List<String> lines = new java.util.ArrayList<>();
+		ScanService ss = scanService;
+		for (ServerProfile p : profiles.list()) {
+			String label = p.name();
+			try {
+				PackageExclusions ex = PackageExclusions.forProfile(globalEntries, p);
+				ExclusionPurger.Result r = ExclusionPurger.purge(storeFor(p.id()), ex,
+						() -> ss != null && ss.activeScan(p.id()).isPresent());
+				switch (r.kind()) {
+				case BUSY:
+					lines.add(label + ": not purged, a scan is running. Cancel it or wait until it has finished, then purge again."); //$NON-NLS-1$
+					break;
+				case NOTHING_TO_PURGE:
+					lines.add(label + ": nothing to purge."); //$NON-NLS-1$
+					break;
+				default:
+					lines.add(label + ": removed " + r.artifacts() + " artifacts of " + r.packages().size() //$NON-NLS-1$ //$NON-NLS-2$
+							+ " package(s)."); //$NON-NLS-1$
+					for (CacheListener l : cacheListeners) {
+						try {
+							l.cacheChanged(p.id());
+						} catch (RuntimeException e) {
+							// a faulty listener must not break the purge
+						}
+					}
+				}
+				for (String w : ex.warnings()) {
+					lines.add(label + ": warning: " + w); //$NON-NLS-1$
+				}
+			} catch (IOException | RuntimeException e) {
+				Activator.logWarning("Could not purge excluded packages of " + label, e); //$NON-NLS-1$
+				lines.add(label + ": could not purge (" + e.getClass().getSimpleName() + "); the previous index is unchanged."); //$NON-NLS-1$ //$NON-NLS-2$
+			}
+		}
+		if (lines.isEmpty()) {
+			lines.add("No servers configured."); //$NON-NLS-1$
+		}
+		return lines;
 	}
 
 	/**

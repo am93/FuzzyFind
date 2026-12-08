@@ -178,9 +178,13 @@ final class IndexCodec {
 			}
 			strList(r.skippedPackages());
 			strList(r.errors());
-			if (!r.serverFingerprint().isEmpty()) {
-				// optional trailing field; absent in reports written before it existed
+			if (!r.serverFingerprint().isEmpty() || !r.excludedPackages().isEmpty()) {
+				// optional trailing fields; absent in reports written before they existed. The excluded list is only
+				// written when non-empty, so indexes without exclusions stay byte-compatible with older builds.
 				str(r.serverFingerprint());
+			}
+			if (!r.excludedPackages().isEmpty()) {
+				strList(r.excludedPackages());
 			}
 		}
 
@@ -478,7 +482,8 @@ final class IndexCodec {
 		List<String> skipped = in.strList();
 		List<String> errors = in.strList();
 		String fingerprint = in.remaining() > 0 ? in.str() : "";
-		return new ScanReport(profile, status, started, ended, results, skipped, errors, fingerprint);
+		List<String> excluded = in.remaining() > 0 ? in.strList() : List.of();
+		return new ScanReport(profile, status, started, ended, results, skipped, errors, fingerprint, excluded);
 	}
 
 	private static final class In {

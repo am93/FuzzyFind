@@ -49,6 +49,7 @@ public final class ScanTrace {
 	private int dropped;
 	private int chars;
 	private boolean surveyDone;
+	private final TypeSurvey resolved = new TypeSurvey();
 
 	/** Records a request; returns the entry so a sample can be attached once the outcome is known. */
 	public synchronized Entry record(String service, Map<String, String> params, int httpStatus, int bodyBytes,
@@ -122,6 +123,13 @@ public final class ScanTrace {
 		e.survey = t.length() > 4000 ? t.substring(0, 4000) + "...[truncated]\n" : t;
 	}
 
+	/** Adds the type values seen in a {@code getNode} answer to the survey of resolved (extra lookup) types. */
+	public synchronized void resolvedSurvey(TypeSurvey survey) {
+		if (survey != null) {
+			resolved.merge(survey);
+		}
+	}
+
 	public synchronized int size() {
 		return entries.size() + dropped;
 	}
@@ -139,6 +147,12 @@ public final class ScanTrace {
 			}
 			if (e.sample != null) {
 				sb.append("    body: ").append(e.sample).append('\n');
+			}
+		}
+		if (resolved.hasItems()) {
+			sb.append("types resolved with getNode (extra lookups):\n");
+			for (String l : resolved.render().split("\n")) {
+				sb.append("    ").append(clean(l, 600)).append('\n');
 			}
 		}
 		if (dropped > 0) {

@@ -9,8 +9,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.brlog.fuzzyfind.connector.CancellationToken;
 import org.brlog.fuzzyfind.connector.CredentialScrubber;
@@ -22,6 +24,8 @@ import org.brlog.fuzzyfind.discovery.ArtifactDiscoverer;
 import org.brlog.fuzzyfind.discovery.DiscoveryListener;
 import org.brlog.fuzzyfind.discovery.DiscoveryResult;
 import org.brlog.fuzzyfind.discovery.PackageOutcome;
+import org.brlog.fuzzyfind.exclusion.ExclusionEntry;
+import org.brlog.fuzzyfind.exclusion.PackageExclusions;
 import org.brlog.fuzzyfind.index.IndexGeneration;
 import org.brlog.fuzzyfind.index.IndexSnapshot;
 import org.brlog.fuzzyfind.index.IndexStore;
@@ -41,8 +45,12 @@ import org.brlog.fuzzyfind.model.ServerProfile;
  * <p>Previous data is kept for packages that could not be (fully) read. The scanner is the single authority for
  * PARTIAL packages: for a FAILED package all previous artifacts of that package are copied into the new generation,
  * for a PARTIAL package those below the unreadable folders are (fresh records always win over old ones with the same
- * id). The store itself carries over only FAILED packages and skipped (excluded/disabled) packages. Nothing is
+ * id). The store itself carries over only FAILED packages and skipped (disabled) packages. Nothing is
  * carried over when the previous index was built from another server address (profile edited).
+ *
+ * <p>Excluded packages (the profile's list or a global regex, see {@link PackageExclusions}) are different: they get no
+ * request at all, are not written into the new generation and their previous artifacts are DROPPED. The two guards
+ * below are computed against the previous artifacts of the non-excluded packages only.
  *
  * <p>Guards against a "successful" scan that silently reads (almost) nothing, e.g. a proxy or login page answering
  * with JSON of an unknown shape or a permission change: a package that returns no artifacts although the previous
@@ -56,13 +64,32 @@ import org.brlog.fuzzyfind.model.ServerProfile;
  */
 public final class ScanRunner {
 	private final IsConnectorFactory connectorFactory;
-	private final ArtifactDiscoverer discoverer;
+	private final Supplier<ArtifactDiscoverer> discoverer;
+	private final Supplier<List<ExclusionEntry>> globalExclusions;
 	/** Request trace of the most recent scan per profile (in memory only; also kept for FAILED / cancelled scans). */
 	private final Map<String, ScanTrace> traces = new java.util.concurrent.ConcurrentHashMap<>();
 
 	public ScanRunner(IsConnectorFactory connectorFactory, ArtifactDiscoverer discoverer) {
+		this(connectorFactory, discoverer, List::of);
+	}
+
+	/** @param discoverer created at the start of every scan, so option changes in the preferences apply to the next scan */
+	public ScanRunner(IsConnectorFactory connectorFactory, Supplier<ArtifactDiscoverer> discoverer,
+			Supplier<List<ExclusionEntry>> globalExclusions) {
 		this.connectorFactory = connectorFactory;
 		this.discoverer = discoverer;
+		this.globalExclusions = globalExclusions == null ? List::of : globalExclusions;
+	}
+
+	/**
+	 * @param globalExclusions the global exclusion regexes, read at the start of every scan (so preference changes
+	 *                         apply to the next scan); the profile's explicit list is always added
+	 */
+	public ScanRunner(IsConnectorFactory connectorFactory, ArtifactDiscoverer discoverer,
+			Supplier<List<ExclusionEntry>> globalExclusions) {
+		this.connectorFactory = connectorFactory;
+		this.discoverer = () -> discoverer;
+		this.globalExclusions = globalExclusions == null ? List::of : globalExclusions;
 	}
 
 	/** Rendered request trace of the last scan of the profile (see {@link ScanTrace}), if one ran in this session. */
@@ -97,10 +124,22 @@ public final class ScanRunner {
 					notes.add("The previous index was built from a different server address; nothing was carried over from it.");
 				}
 			}
-			generation = store.beginGeneration();
+			PackageExclusions exclusions;
+			try {
+				exclusions = PackageExclusions.forProfile(globalExclusions.get(), profile);
+			} catch (RuntimeException e) {
+				exclusions = PackageExclusions.forProfile(List.of(), profile);
+				notes.add("The global exclusion patterns could not be read and were not applied: " + e.getClass().getSimpleName());
+			}
+			try {
+				generation = store.beginGeneration();
+			} catch (IllegalStateException e) {
+				return failed(profile, started,
+						"Another write to this profile's index is in progress (for example a cache purge); try again in a moment.");
+			}
 			Writer writer = new Writer(profile, generation, carrySource, progress);
 			progress.accept(new ScanProgress(profile.id(), "", 0, 0, 0));
-			DiscoveryResult r = discoverer.discover(connector, profile, cancel, writer);
+			DiscoveryResult r = discoverer.get().discover(connector, profile, exclusions, cancel, writer);
 			if (writer.failure != null) {
 				throw writer.failure;
 			}
@@ -117,7 +156,7 @@ public final class ScanRunner {
 							+ e.getValue() + " artifact(s); the previous artifacts were kept (wrong response, proxy or lost permissions?).");
 					degrade = true;
 				}
-				int previousTotal = writer.previousTotal();
+				int previousTotal = writer.previousTotal(); // previous artifacts of NON-excluded packages only
 				if (writer.found == 0 && writer.suspects.isEmpty() && !r.packageResults().isEmpty()) {
 					errors.add("The scan read no artifacts at all; check the server address, credentials and permissions.");
 					degrade = true;
@@ -141,7 +180,7 @@ public final class ScanRunner {
 			}
 			writer.release();
 			ScanReport report = new ScanReport(profile.id(), status, started, Instant.now(), writer.annotate(r),
-					r.skippedPackages(), scrub(errors), fingerprint);
+					r.skippedPackages(), scrub(errors), fingerprint, r.excludedPackages());
 			if (status.isCommittable()) {
 				try {
 					generation.commit(report);
@@ -195,6 +234,8 @@ public final class ScanRunner {
 		private final Consumer<ScanProgress> progress;
 		private final Map<String, String> keptNotes = new HashMap<>();
 		private final Set<String> carried = new HashSet<>();
+		private final Set<String> excluded = new HashSet<>();
+		private final Map<String, Map<String, ArtifactRecord>> previousIndex = new HashMap<>();
 		/** Packages that scanned SUCCESS with zero artifacts although the previous index had some: name -> old count. */
 		final Map<String, String> suspects = new LinkedHashMap<>();
 		private Map<String, List<ArtifactRecord>> previousByPackage;
@@ -222,6 +263,36 @@ public final class ScanRunner {
 		@Override
 		public void packageSkipped(PackageInfo info, String reason) {
 			write(() -> generation.addPackage(info));
+		}
+
+		@Override
+		public void packageExcluded(PackageInfo info, String reason) {
+			excluded.add(info.name()); // deliberately NOT added to the generation: it leaves the index
+		}
+
+		@Override
+		public void typesResolving(PackageInfo info, int done, int totalTypes) {
+			try {
+				progress.accept(new ScanProgress(profile.id(), info.name(), doneCounter, total, found, done, totalTypes));
+			} catch (RuntimeException ignore) {
+				// progress consumers must not break a scan
+			}
+		}
+
+		@Override
+		public Optional<ArtifactRecord> previousRecord(String packageName, String qualifiedName) {
+			if (previous == null) {
+				return Optional.empty();
+			}
+			Map<String, ArtifactRecord> m = previousIndex.get(packageName);
+			if (m == null) {
+				m = new HashMap<>();
+				for (ArtifactRecord r : previousFor(packageName)) {
+					m.put(r.id().qualifiedName(), r);
+				}
+				previousIndex.put(packageName, m);
+			}
+			return Optional.ofNullable(m.get(qualifiedName));
 		}
 
 		@Override
@@ -298,7 +369,19 @@ public final class ScanRunner {
 		}
 
 		int previousTotal() {
-			return previous == null ? 0 : previous.artifacts().size();
+			if (previous == null) {
+				return 0;
+			}
+			if (excluded.isEmpty()) {
+				return previous.artifacts().size();
+			}
+			int n = 0;
+			for (ArtifactRecord r : previous.artifacts()) {
+				if (!excluded.contains(r.id().packageName())) {
+					n++;
+				}
+			}
+			return n;
 		}
 
 		/** Appends every previous artifact of the given packages not yet carried; duplicates lose to fresh records. */
@@ -318,6 +401,7 @@ public final class ScanRunner {
 
 		void release() {
 			previousByPackage = null;
+			previousIndex.clear();
 		}
 
 		private int doneCounter;

@@ -34,6 +34,12 @@
             id="org.brlog.fuzzyfind.ui.cache"
             name="Cache">
       </page>
+      <page
+            category="org.brlog.fuzzyfind.ui.preferences"
+            class="org.brlog.fuzzyfind.ui.ExclusionsPreferencePage"
+            id="org.brlog.fuzzyfind.ui.exclusions"
+            name="Exclusions">
+      </page>
    </extension>
    <extension point="org.eclipse.core.runtime.preferences">
       <initializer class="org.brlog.fuzzyfind.prefs.PreferenceInitializer"/>

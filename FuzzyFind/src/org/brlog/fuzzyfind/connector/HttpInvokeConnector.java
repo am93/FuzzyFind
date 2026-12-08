@@ -212,7 +212,23 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 		if (json == null) {
 			return Optional.empty();
 		}
-		return ResponseMapper.node(json, profile.id(), packageName, qualifiedName);
+		ScanTrace t = trace;
+		TypeSurvey survey = t == null ? null : new TypeSurvey();
+		Optional<ArtifactRecord> r;
+		try {
+			r = ResponseMapper.node(json, profile.id(), packageName, qualifiedName, survey);
+		} catch (ConnectorException e) {
+			traceFailure(t, e);
+			throw e;
+		}
+		if (t != null) {
+			t.annotate(lastEntry, r.isPresent() ? "type=" + r.get().type().displayName() : "no node in answer");
+			if (r.isEmpty() || r.get().type().equals(org.brlog.fuzzyfind.model.ArtifactType.UNKNOWN)) {
+				t.sample(lastEntry, lastBodyText);
+			}
+			t.resolvedSurvey(survey);
+		}
+		return r;
 	}
 
 	@Override

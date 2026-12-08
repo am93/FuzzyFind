@@ -534,7 +534,8 @@ public final class FileIndexStore implements IndexStore {
 		/**
 		 * Packages that scanned successfully replace their old artifacts wholesale. Only two kinds of packages get their
 		 * previous artifacts copied (unless the new generation already has the same id, new wins): packages whose
-		 * result is FAILED, and packages listed as skipped (excluded/disabled) without a result. PARTIAL packages are
+		 * result is FAILED, and packages listed as skipped (disabled on the server) without a result. Packages in
+		 * {@code excludedPackages} are neither: they vanish from the new generation. PARTIAL packages are
 		 * NOT carried here: the scanner knows which folders it could not read and writes exactly the old records below
 		 * them. Nothing is carried over when the previous generation came from a different server (fingerprint).
 		 */
