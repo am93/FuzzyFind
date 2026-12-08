@@ -1022,7 +1022,7 @@ public class FuzzyFindView extends ViewPart {
 		if (shownReport == null || clipboard == null) {
 			return;
 		}
-		clipboard.setContents(new Object[] { StatusTextComposer.fullReport(shownReport, ZoneId.systemDefault()) },
+		clipboard.setContents(new Object[] { StatusTextComposer.fullReport(shownReport, ZoneId.systemDefault(), index) },
 				new Transfer[] { TextTransfer.getInstance() });
 	}
 

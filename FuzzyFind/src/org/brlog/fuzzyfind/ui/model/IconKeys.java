@@ -12,9 +12,15 @@ public final class IconKeys {
 	private IconKeys() {
 	}
 
-	/** Icon group file name (without extension) for a type: service, document, schema, adapter, trigger, schedule, folder, unknown. */
+	/** Icon group file name (without extension) for a type: service, webservice, rest, document, schema, adapter, trigger, schedule, folder, unknown. */
 	public static String groupFor(ArtifactType type) {
 		String k = type.iconKey();
+		if (k.startsWith("webservice")) { //$NON-NLS-1$
+			return "webservice"; //$NON-NLS-1$
+		}
+		if (k.startsWith("rest")) { //$NON-NLS-1$
+			return "rest"; //$NON-NLS-1$
+		}
 		if (k.startsWith("service")) { //$NON-NLS-1$
 			return "service"; //$NON-NLS-1$
 		}

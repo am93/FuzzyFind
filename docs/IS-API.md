@@ -28,12 +28,11 @@ services and may change between versions; only `pub.*` services are public.
 A1 package list = array, or object with array under `packages|packageList|package|list|value|items`; items are strings or
 objects with name under `name|packageName|package|pkg|pkgName`. A2 flags `enabled|isEnabled|status` (missing = enabled),
 `version|packageVersion`, description/comment. A3 node list = arrays under `nodeList|nodes|node|children|ifc|ifcs|interfaces|folders|services|documents|list|items|results`
-(merged), or a map name->node; name under `node_nsName|nsName|qualifiedName|fullName|node_name|name`. A4 type under
-`node_type|nodeType|type`, service sub type under `svc_type|svcType|serviceType|service_type`; raw strings are kept in
-`extra("rawType")` / `extra("rawSubType")`. A5 type strings (normalised, case/punctuation ignored): interface/folder -> FOLDER;
-service+flow/java/adapter -> SERVICE_FLOW/JAVA/ADAPTER, plain service/webService/xslt -> SERVICE_OTHER; record/documentType ->
-DOCUMENT_TYPE; specification; xmlSchema/schema/flatFileSchema/jsonSchema; trigger/jmsTrigger -> TRIGGER;
-adapterConnection, adapterNotification; anything else -> UNKNOWN. A6 comment under `node_comment|comment|description|desc`,
+(merged), or a map name->node; name under `node_nsName|nsName|qualifiedName|fullName|node_name|name`. A4 type fields (case and underscores ignored, object values unwrapped): node type `node_type|nodeType` (else plain `type`),
+service type `svc_type|svcType|serviceType`, service sub type `svc_subtype|svcSubType`, node sub type `node_subtype|nodeSubType|subType`;
+raw strings are kept in `extra`: `rawType`, `rawSubType` (= service type, legacy key name), `svcSubType`, `nodeSubType`.
+A5 the type is derived from the COMBINATION of these values by `model/NodeTypeMapping` (table below); the old
+"anything else -> UNKNOWN" is gone. A6 comment under `node_comment|comment|description|desc`,
 last modified under `lastModified|node_lastmodified|modified|timestamp|lastChanged` (epoch seconds, millis or ISO-8601).
 A7 error documents: `$error` (or a string `error` without list keys); wording about access/permission/ACL/authoriz/denied ->
 FORBIDDEN, else PROTOCOL. A8-A10 trigger report, adapter connection list (`resourceDomainValues[].values[]`), scheduler
@@ -59,7 +58,7 @@ as `interface`, down to the leaves.
 - A13 recursion parameter: `interface=<folder's own qualified name>`, same `package`. Root = no `interface`.
 - A14 folder = type `interface` (also `folder`, `ifc`, `namespace`, any value containing "interface" or "folder", also when
   the type is an object such as `{"name":"interface"}`); an entry with no type at all and no ':' in its name is also treated
-  as a folder (every leaf name is `folder:name`). Every other type is an ITEM; unknown types are `UNKNOWN` with `rawType` kept.
+  as a folder (every leaf name is `folder:name`). Every other type is an ITEM; unmapped types become dynamic types (see "Type mapping") with the raw values kept.
 - A15 two field-name styles are accepted at runtime: the style of the one recursing client we know (`node_nsName`, `node_type`,
   `svc_type`, `node_pkg`, fully qualified) and the declared WmRoot output (`name`, `package`, `nodeType`, `svcType`,
   `svcSubType`, `LOCK_STATUS`, name possibly short). Fixtures `ASSUMED_getNodeList_PkgR_*` (runtime style, 4 levels) and
@@ -138,3 +137,60 @@ Use a non-production IS, a dedicated account and audit logging. Replace host/use
 Also capture: the HTTP status for a package the account cannot read, for a wrong password (expect 401) and for a missing
 service. Redact data, copy the files into `FuzzyFind.tests/.../fixtures/` as `REAL_*.json` (same naming scheme), and adjust
 `ResponseMapper` where the real shapes differ. The `-u USER` form prompts for the password so it stays out of shell history.
+
+
+## Type mapping (NodeTypeMapping)
+
+`wm.server.ns:getNodeList` returns per node exactly `name, package, nodeType, LOCK_STATUS, svcType, svcSubType` (CONFIRMED: its
+declared output in the WmRoot package, github.com/Codadilupo/SAG, `WmRoot/ns/wm/server/ns/getNodeList/node.ndf`). `getNode`
+uses the `node.ndf` spelling (`node_type`, `node_subtype`, `svc_type`, `svc_subtype`). The VALUES below come from IS generated
+`node.ndf` files (2400+ files of Codadilupo/SAG, Permafrost/Tundra, IBM/WxMCPServer, cpoder/wmscript and others); whether
+`getNodeList` returns the identical strings at runtime is unverified (no real server was available). Matching ignores case and
+non-alphanumerics. Evidence: CONFIRMED = seen in IS generated node files / IS signatures; PARTIAL = third party or derived;
+UNVERIFIED = tolerance guess.
+
+Precedence: 1 folder node types; 2 exact specific node type; 3 empty node type or `service`: by service type + sub type
+(a sub type naming an adapter notification overrides; `flow` + `webservice` is a web service connector); 4 keyword fragments of an
+unknown node type; 5 recognised service type next to an unknown node type; 6 dynamic type; `UNKNOWN` ("Unclassified") only when the
+server reported no type information (values `unknown` / `default` count as no information).
+
+| Raw values | Type (display name) | Evidence |
+|---|---|---|
+| node_type `interface` | Folder (not indexed) | CONFIRMED |
+| node_type `record` | Document Type | CONFIRMED |
+| node_type `schema` | XML Schema (sub type flatfile / json refine it) | CONFIRMED (schema); UNVERIFIED (kinds) |
+| node_type `webServiceDescriptor` | Web Service Descriptor (provider and consumer) | CONFIRMED |
+| node_type `restDescriptor` (sub type `openAPIProvider`) | REST API Descriptor | CONFIRMED |
+| node_type `restResource` | REST Resource | CONFIRMED |
+| node_type `ConnectionData` | Adapter Connection | CONFIRMED |
+| node_type `AdapterRuntimeNotification` | Adapter Notification (polling and listener notifications) | CONFIRMED |
+| node_type `AdapterRuntimeListener` | Adapter Listener | CONFIRMED |
+| node_type `webMethods/trigger` (trigger_type `broker-trigger` / `jms-trigger` is not in the listing) | Trigger | CONFIRMED |
+| node_type `trigger` | Trigger | PARTIAL |
+| svc_type `flow` (sub type `default` / `unknown`) | Flow Service | CONFIRMED |
+| svc_type `flow` + sub type `webservice` | Web Service Connector | PARTIAL |
+| svc_type `java` | Java Service | CONFIRMED |
+| svc_type `AdapterService` (node_type `service`) | Adapter Service | CONFIRMED |
+| svc_type `spec` | Specification | CONFIRMED |
+| svc_type `xsltservice` | XSLT Service | CONFIRMED |
+| svc_type `CloudService` | Cloud Service | PARTIAL |
+| svc_type `c` / `cservice`, node_type `service` without svc_type | Service | UNVERIFIED |
+| svc_subtype `AdapterNotification` (any svc_type) | Adapter Notification | UNVERIFIED |
+| flat file schema / dictionary node types | Flat File Schema / Flat File Dictionary | UNVERIFIED (only seen as `advancedSearch` type strings in an IBM sample) |
+| JSON schema, `restV2` sub types, JMS vs broker trigger | JSON Schema / (no effect) / (not distinguishable) | UNVERIFIED |
+| anything else | dynamic type | n/a |
+
+Dynamic types: id `other:<node_type>|<svc_type>|<svc_subtype>|<node_subtype>` (bounded, `%`/`|` escaped), display name = humanised
+raw values: `node_type=foo, svc_type=bar` gives `Foo (bar)`; `node_type=service, svc_type=wmscript` gives `Service (wmscript)`.
+They need no registration: `ArtifactType.of(id)` rebuilds the display name, so the index file format is unchanged and the
+name survives a restart. They appear in the Type filter like any other type. Indexes written by the previous build are
+re-derived at load time from the stored `rawType` / `rawSubType`; their sub type (`svcSubType`) was not stored, so web service
+connectors show as Flow Service and sub-type-only distinctions appear only after a rescan.
+
+Scan trace: the first listing that contains items gets a "type survey": every distinct `(node_type, svc_type, svc_subtype)`
+combination with its count and resulting type, plus the distinct sets of item key names (this settles the case where the
+server uses other key names than assumed). Scan report: "Type breakdown" lines (type: count, dynamic and unclassified counts).
+
+Sources: github.com/Codadilupo/SAG; github.com/IBM/WxMCPServer; github.com/Permafrost/Tundra; github.com/cpoder/wmscript;
+github.com/theo-ezell-ibm-1/WxCloudReadinessAnalyzer (`util/lookupAssetType`); github.com/MarcFriedhoff/JMSDemo (trigger node_type);
+IBM community "find whether the given service name is flow service or java service" (svc_type java / flow).

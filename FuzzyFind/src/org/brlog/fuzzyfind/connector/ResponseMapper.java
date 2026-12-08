@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.brlog.fuzzyfind.model.ArtifactId;
 import org.brlog.fuzzyfind.model.ArtifactRecord;
 import org.brlog.fuzzyfind.model.ArtifactType;
+import org.brlog.fuzzyfind.model.NodeTypeMapping;
 import org.brlog.fuzzyfind.model.PackageInfo;
 
 /**
@@ -32,10 +33,13 @@ import org.brlog.fuzzyfind.model.PackageInfo;
  * <li>A3 node list: arrays under {@code nodeList|nodes|node|children|ifc|ifcs|interfaces|folders|services|documents|list|items|results}
  * (all present keys are merged); items are strings or objects, name under
  * {@code node_nsName|nsName|qualifiedName|fullName|node_name|name}.</li>
- * <li>A4 node type under {@code node_type|nodeType|type}, service sub type under
- * {@code svc_type|svcType|serviceType|service_type}; the raw strings are kept in {@code extra("rawType")} and
- * {@code extra("rawSubType")}.</li>
- * <li>A5 type strings: see {@link #mapType(String, String)}; anything else is {@link ArtifactType#UNKNOWN}.</li>
+ * <li>A4 type fields (spelling tolerant: case and underscores ignored, object values unwrapped): node type
+ * {@code node_type|nodeType} (else plain {@code type}), service type {@code svc_type|svcType|serviceType}, service sub
+ * type {@code svc_subtype|svcSubType}, node sub type {@code node_subtype|nodeSubType|subType}. The raw strings are
+ * kept in {@code extra}: {@code rawType}, {@code rawSubType} (= service type, legacy name), {@code svcSubType},
+ * {@code nodeSubType}. {@code getNodeList} itself reports only nodeType, svcType and svcSubType (CONFIRMED).</li>
+ * <li>A5 the type is derived from the combination of these values by {@link NodeTypeMapping} (documented table with
+ * evidence levels); unmapped combinations become dynamic types named after the raw values, never a bare Unknown.</li>
  * <li>A6 comment/description under {@code node_comment|comment|description|desc}; last modified under
  * {@code lastModified|node_lastmodified|modified|timestamp|lastChanged} (epoch seconds/millis or ISO-8601).</li>
  * <li>A7 error bodies: an object with {@code $error} (or a string {@code error}) and no list keys is an error;
@@ -53,7 +57,7 @@ import org.brlog.fuzzyfind.model.PackageInfo;
  * a leaf without ':' is joined as {@code namespace:name}.</li>
  * <li>A8b folder = type {@code interface} (also folder, ifc, namespace, or any value containing "interface" or
  * "folder", also when the type is an object); an entry without any type and without ':' in its name is a folder;
- * every other type is an item (unknown types are {@link ArtifactType#UNKNOWN}, raw type preserved).</li>
+ * every other type is an item (unmapped types become dynamic types, raw type preserved).</li>
  * </ul>
  */
 public final class ResponseMapper {
@@ -63,16 +67,12 @@ public final class ResponseMapper {
 			"folders", "services", "documents", "list", "items", "results" };
 	private static final String[] NODE_NAME_KEYS = { "node_nsName", "nsName", "qualifiedName", "fullName", "node_name",
 			"name" };
-	private static final String[] TYPE_KEYS = { "node_type", "nodeType", "type" };
-	/** Keys whose value is already a fully qualified name (dotted folder path, {@code folder:name} for leaves). */
 	private static final String[] FQ_NAME_KEYS = { "node_nsName", "nsName", "qualifiedName", "fullName" };
-	private static final String[] SUBTYPE_KEYS = { "svc_type", "svcType", "serviceType", "service_type" };
-	private static final String[] SUBTYPE2_KEYS = { "svcSubType", "svc_subtype", "node_subtype", "nodeSubType",
-			"subType" };
 	private static final String[] COMMENT_KEYS = { "node_comment", "comment", "description", "desc" };
 	private static final String[] MODIFIED_KEYS = { "lastModified", "node_lastmodified", "modified", "timestamp",
 			"lastChanged" };
 	private static final int MAX_ATTR_VALUE = 200;
+	private static final int MAX_RAW_VALUE = 100;
 	private static final int MAX_ATTRS = 12;
 
 	private ResponseMapper() {
@@ -146,6 +146,12 @@ public final class ResponseMapper {
 	 */
 	public static List<ArtifactRecord> nodes(Object root, String profileId, String packageName, String namespace)
 			throws ConnectorException {
+		return nodes(root, profileId, packageName, namespace, null);
+	}
+
+	/** @param survey optional collector of the raw type values / key names seen (for the scan trace) */
+	public static List<ArtifactRecord> nodes(Object root, String profileId, String packageName, String namespace,
+			TypeSurvey survey) throws ConnectorException {
 		checkError(root, NODE_LIST_KEYS);
 		requireKnownShape(root, "node list", NODE_LIST_KEYS, NODE_NAME_KEYS);
 		List<ArtifactRecord> out = new ArrayList<>();
@@ -166,23 +172,23 @@ public final class ResponseMapper {
 				String hint = hintFor(k);
 				if (v instanceof List) {
 					for (Object it : (List<?>) v) {
-						addNode(out, it, hint, profileId, packageName, ns, null);
+						addNode(out, it, hint, profileId, packageName, ns, null, survey);
 					}
 				} else if (v instanceof Map && !hasKey((Map<?, ?>) v, NODE_NAME_KEYS)) {
 					// map of name -> node
 					for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
-						addNode(out, e.getValue(), hint, profileId, packageName, ns, String.valueOf(e.getKey()));
+						addNode(out, e.getValue(), hint, profileId, packageName, ns, String.valueOf(e.getKey()), survey);
 					}
 				} else {
-					addNode(out, v, hint, profileId, packageName, ns, null);
+					addNode(out, v, hint, profileId, packageName, ns, null, survey);
 				}
 			}
 			if (!anyKey && hasKey(m, NODE_NAME_KEYS)) {
-				addNode(out, m, null, profileId, packageName, ns, null);
+				addNode(out, m, null, profileId, packageName, ns, null, survey);
 			}
 		} else if (root instanceof List) {
 			for (Object it : (List<?>) root) {
-				addNode(out, it, null, profileId, packageName, ns, null);
+				addNode(out, it, null, profileId, packageName, ns, null, survey);
 			}
 		}
 		return out;
@@ -206,7 +212,7 @@ public final class ResponseMapper {
 		if (!hasKey(copy, NODE_NAME_KEYS)) {
 			copy.put("name", qualifiedName);
 		}
-		addNode(l, copy, null, profileId, packageName, ns, null);
+		addNode(l, copy, null, profileId, packageName, ns, null, null);
 		return l.isEmpty() ? Optional.empty() : Optional.of(l.get(0));
 	}
 
@@ -227,12 +233,13 @@ public final class ResponseMapper {
 	}
 
 	private static void addNode(List<ArtifactRecord> out, Object item, String hint, String profileId,
-			String packageName, String ns, String mapKey) {
+			String packageName, String ns, String mapKey, TypeSurvey survey) {
 		String rawName;
 		boolean fqKey = false;
 		String rawType = hint;
-		String rawSub = null;
-		String rawSub2 = null;
+		String rawSub = null; // svc_type
+		String rawSvcSub = null; // svc_subtype
+		String rawNodeSub = null; // node_subtype
 		String comment = "";
 		Long modified = null;
 		if (item instanceof Map) {
@@ -245,12 +252,13 @@ public final class ResponseMapper {
 			if (rawName.isEmpty() && mapKey != null) {
 				rawName = mapKey;
 			}
-			String t = textDeep(m, TYPE_KEYS);
-			if (!t.isEmpty()) {
-				rawType = t;
+			String[] tf = typeFields(m);
+			if (tf[0] != null) {
+				rawType = tf[0];
 			}
-			rawSub = emptyToNull(textDeep(m, SUBTYPE_KEYS));
-			rawSub2 = emptyToNull(textDeep(m, SUBTYPE2_KEYS));
+			rawSub = tf[1];
+			rawSvcSub = tf[2];
+			rawNodeSub = tf[3];
 			comment = text(m, COMMENT_KEYS);
 			modified = time(first(m, MODIFIED_KEYS));
 		} else {
@@ -260,8 +268,8 @@ public final class ResponseMapper {
 			return;
 		}
 		rawName = rawName.trim();
-		ArtifactType type = mapType(rawType, rawSub, rawSub2);
-		if (rawType == null && rawSub == null && rawSub2 == null && rawName.indexOf(':') < 0
+		ArtifactType type = NodeTypeMapping.map(rawType, rawNodeSub, rawSub, rawSvcSub);
+		if (rawType == null && rawSub == null && rawSvcSub == null && rawNodeSub == null && rawName.indexOf(':') < 0
 				&& item instanceof Map) {
 			// A8: an entry that reports no type at all and whose name has no ':' cannot be a leaf (every leaf name is
 			// 'folder:name'): treat it as a folder so that the walk still descends into it.
@@ -300,166 +308,105 @@ public final class ResponseMapper {
 		}
 		ArtifactRecord.Builder b = ArtifactRecord.builder(new ArtifactId(profileId, packageName, qualified), shortName)
 				.namespace(parent).parentFolder(parent).type(type).description(comment).lastModified(modified);
+		// raw server values: shown in the details dialog and used to re-derive the type when an old index is loaded
 		if (rawType != null) {
 			b.extra("rawType", rawType);
 		}
 		if (rawSub != null) {
-			b.extra("rawSubType", rawSub);
+			b.extra("rawSubType", rawSub); // legacy key name; this is the service type (svc_type)
+		}
+		if (rawSvcSub != null) {
+			b.extra("svcSubType", rawSvcSub);
+		}
+		if (rawNodeSub != null) {
+			b.extra("nodeSubType", rawNodeSub);
+		}
+		if (survey != null && item instanceof Map) {
+			survey.add(((Map<?, ?>) item).keySet(), rawType, rawNodeSub, rawSub, rawSvcSub, type);
+		} else if (survey != null) {
+			survey.add(null, rawType, rawNodeSub, rawSub, rawSvcSub, type);
 		}
 		out.add(b.build());
 	}
 
 	/**
-	 * ASSUMED type strings (A5). Matching ignores case and non-alphanumerics. {@code subType} is the service kind
-	 * ({@code flow}, {@code java}, ...) when the server reports one.
+	 * Type of a node from its raw type values; the table lives in {@link NodeTypeMapping}. {@code subType} is the
+	 * service type ({@code flow}, {@code java}, ...).
 	 */
 	public static ArtifactType mapType(String rawType, String subType) {
-		return mapType(rawType, subType, null);
+		return NodeTypeMapping.map(rawType, null, subType, null);
 	}
 
-	/** @param subType2 secondary sub type (e.g. {@code svcSubType}); consulted when {@code subType} is not conclusive */
+	/** @param subType2 service sub type ({@code svcSubType}) */
 	public static ArtifactType mapType(String rawType, String subType, String subType2) {
-		String t = norm(rawType);
-		String sub = norm(subType);
-		String sub2 = norm(subType2);
-		if (t.isEmpty()) {
-			return ArtifactType.UNKNOWN;
-		}
-		switch (t) {
-		case "interface":
-		case "folder":
-		case "ifc":
-		case "directory":
-		case "package":
-		case "namespace":
-		case "ns":
-		case "nsinterface":
-		case "nsfolder":
-			return ArtifactType.FOLDER;
-		case "service":
-		case "nsservice":
-			return serviceType(sub, sub2);
-		case "flow":
-		case "flowservice":
-			return ArtifactType.SERVICE_FLOW;
-		case "java":
-		case "javaservice":
-			return ArtifactType.SERVICE_JAVA;
-		case "adapterservice":
-		case "adaptersvc":
-			return ArtifactType.SERVICE_ADAPTER;
-		case "webservice":
-		case "webservicedescriptor":
-		case "wsd":
-		case "xslt":
-		case "xsltservice":
-		case "cservice":
-		case "restresource":
-		case "restdescriptor":
-			return ArtifactType.SERVICE_OTHER;
-		case "record":
-		case "documenttype":
-		case "doctype":
-		case "document":
-		case "iodocument":
-			return ArtifactType.DOCUMENT_TYPE;
-		case "specification":
-		case "spec":
-		case "servicespecification":
-			return ArtifactType.SPECIFICATION;
-		case "schema":
-		case "xmlschema":
-		case "xsd":
-		case "xmlschemadocument":
-			return ArtifactType.SCHEMA_XML;
-		case "flatfileschema":
-		case "ffschema":
-		case "flatfile":
-		case "flatfiledictionary":
-			return ArtifactType.SCHEMA_FLATFILE;
-		case "jsonschema":
-			return ArtifactType.SCHEMA_JSON;
-		case "trigger":
-		case "jmstrigger":
-		case "brokertrigger":
-		case "triggerjms":
-		case "triggerbroker":
-		case "mqtttrigger":
-			return ArtifactType.TRIGGER;
-		case "adapterconnection":
-		case "connection":
-		case "artconnection":
-			return ArtifactType.ADAPTER_CONNECTION;
-		case "adapternotification":
-		case "notification":
-		case "pollingnotification":
-		case "listenernotification":
-			return ArtifactType.ADAPTER_NOTIFICATION;
-		default:
-			return mapTypeByFragment(t, sub, sub2);
-		}
-	}
-
-	private static ArtifactType serviceType(String sub, String sub2) {
-		for (String x : new String[] { sub, sub2 }) {
-			if (x.equals("flow")) {
-				return ArtifactType.SERVICE_FLOW;
-			}
-			if (x.equals("java")) {
-				return ArtifactType.SERVICE_JAVA;
-			}
-			if (x.startsWith("adapter") || x.equals("art")) {
-				return ArtifactType.SERVICE_ADAPTER;
-			}
-		}
-		return ArtifactType.SERVICE_OTHER;
+		return NodeTypeMapping.map(rawType, null, subType, subType2);
 	}
 
 	/**
-	 * Last resort for class-name like or decorated type values ({@code NSInterface},
-	 * {@code com.wm.lang.ns.NSService}, {@code Interface (folder)}): decided by a contained keyword; anything else
-	 * stays {@link ArtifactType#UNKNOWN} (and is indexed as an item with its raw type preserved).
+	 * The four type related values of a node object, tolerant to key spelling (case, underscores) and to object valued
+	 * fields: {nodeType, svcType, svcSubType, nodeSubType}; null entries when absent. The value under
+	 * {@code node_type|nodeType} wins over a plain {@code type}.
 	 */
-	private static ArtifactType mapTypeByFragment(String t, String sub, String sub2) {
-		if (t.contains("interface") || t.contains("folder")) {
-			return ArtifactType.FOLDER;
-		}
-		if (t.contains("service")) {
-			return serviceType(sub, sub2);
-		}
-		if (t.contains("record") || t.contains("doctype") || t.contains("documenttype")) {
-			return ArtifactType.DOCUMENT_TYPE;
-		}
-		if (t.contains("trigger")) {
-			return ArtifactType.TRIGGER;
-		}
-		if (t.contains("connection")) {
-			return ArtifactType.ADAPTER_CONNECTION;
-		}
-		if (t.contains("notification")) {
-			return ArtifactType.ADAPTER_NOTIFICATION;
-		}
-		if (t.contains("specification")) {
-			return ArtifactType.SPECIFICATION;
-		}
-		if (t.contains("schema")) {
-			return ArtifactType.SCHEMA_XML;
-		}
-		return ArtifactType.UNKNOWN;
-	}
-
-	private static String norm(String s) {
-		if (s == null) {
-			return "";
-		}
-		StringBuilder sb = new StringBuilder();
-		for (int i = 0; i < s.length(); i++) {
-			char c = Character.toLowerCase(s.charAt(i));
-			if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-				sb.append(c);
+	static String[] typeFields(Map<?, ?> m) {
+		String[] out = new String[4];
+		String plainType = null;
+		for (Map.Entry<?, ?> e : m.entrySet()) {
+			String k = NodeTypeMapping.norm(String.valueOf(e.getKey()));
+			int slot;
+			switch (k) {
+			case "nodetype":
+				slot = 0;
+				break;
+			case "type":
+				slot = 4;
+				break;
+			case "svctype":
+			case "servicetype":
+				slot = 1;
+				break;
+			case "svcsubtype":
+			case "servicesubtype":
+				slot = 2;
+				break;
+			case "nodesubtype":
+			case "subtype":
+				slot = 3;
+				break;
+			default:
+				continue;
+			}
+			String v = emptyToNull(textOf(e.getValue()));
+			if (v == null) {
+				continue;
+			}
+			if (v.length() > MAX_RAW_VALUE) {
+				v = v.substring(0, MAX_RAW_VALUE);
+			}
+			if (slot == 4) {
+				plainType = plainType == null ? v : plainType;
+			} else if (out[slot] == null || k.equals("nodetype") || k.equals("svctype") || k.equals("svcsubtype")
+					|| k.equals("nodesubtype")) {
+				out[slot] = v;
 			}
 		}
-		return sb.toString();
+		if (out[0] == null) {
+			out[0] = plainType;
+		}
+		return out;
+	}
+
+	private static String textOf(Object v) {
+		if (v instanceof Map) {
+			Map<?, ?> inner = (Map<?, ?>) v;
+			for (String ik : new String[] { "name", "nsName", "value", "type", "$value", "string" }) {
+				String s = scalar(inner.get(ik));
+				if (s != null && !s.isEmpty()) {
+					return s;
+				}
+			}
+			return null;
+		}
+		return scalar(v);
 	}
 
 	// ---------------------------------------------------------------- enrichment

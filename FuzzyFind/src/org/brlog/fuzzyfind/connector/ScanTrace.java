@@ -32,6 +32,7 @@ public final class ScanTrace {
 		private final int seq;
 		private String line;
 		private String sample;
+		private String survey;
 
 		Entry(int seq, String line, String sample) {
 			this.seq = seq;
@@ -47,6 +48,7 @@ public final class ScanTrace {
 	private int seq;
 	private int dropped;
 	private int chars;
+	private boolean surveyDone;
 
 	/** Records a request; returns the entry so a sample can be attached once the outcome is known. */
 	public synchronized Entry record(String service, Map<String, String> params, int httpStatus, int bodyBytes,
@@ -103,6 +105,23 @@ public final class ScanTrace {
 		e.sample = s;
 	}
 
+	/**
+	 * Attaches the type survey ({@link TypeSurvey#render()}) of the FIRST listing that contained items, once per
+	 * trace; kept even when the size limit is reached (bounded to 4000 characters).
+	 */
+	public synchronized void typeSurvey(Entry e, TypeSurvey survey) {
+		if (e == null || survey == null || surveyDone || !survey.hasItems()) {
+			return;
+		}
+		surveyDone = true;
+		StringBuilder sb = new StringBuilder();
+		for (String l : survey.render().split("\n")) {
+			sb.append(clean(l, 600)).append('\n');
+		}
+		String t = sb.toString();
+		e.survey = t.length() > 4000 ? t.substring(0, 4000) + "...[truncated]\n" : t;
+	}
+
 	public synchronized int size() {
 		return entries.size() + dropped;
 	}
@@ -113,6 +132,11 @@ public final class ScanTrace {
 		sb.append("FuzzyFind scan trace (").append(entries.size() + dropped).append(" request(s))\n");
 		for (Entry e : entries) {
 			sb.append(e.line).append('\n');
+			if (e.survey != null) {
+				for (String l : e.survey.split("\n")) {
+					sb.append("    ").append(l).append('\n');
+				}
+			}
 			if (e.sample != null) {
 				sb.append("    body: ").append(e.sample).append('\n');
 			}

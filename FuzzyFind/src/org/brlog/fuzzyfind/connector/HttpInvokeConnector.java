@@ -158,8 +158,9 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 		}
 		ScanTrace t = trace;
 		List<ArtifactRecord> recs;
+		TypeSurvey survey = t == null ? null : new TypeSurvey();
 		try {
-			recs = ResponseMapper.nodes(json, profile.id(), packageName, namespace);
+			recs = ResponseMapper.nodes(json, profile.id(), packageName, namespace, survey);
 		} catch (ConnectorException e) {
 			traceFailure(t, e);
 			throw e;
@@ -172,6 +173,7 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 				}
 			}
 			t.annotate(lastEntry, "mapped items=" + items + " folders=" + (recs.size() - items));
+			t.typeSurvey(lastEntry, survey);
 			if (items == 0) {
 				t.sample(lastEntry, lastBodyText);
 			}

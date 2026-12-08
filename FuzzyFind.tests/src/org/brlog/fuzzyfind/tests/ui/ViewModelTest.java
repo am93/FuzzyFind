@@ -168,7 +168,7 @@ class ViewModelTest {
 		assertEquals("line1 line2", ArtifactFormat.oneLine(r.description()));
 		String d = ArtifactFormat.detailsText(r, ZoneOffset.UTC);
 		assertTrue(d.contains("Package: MyPkg"));
-		assertTrue(d.contains("Type: Flow service (service.flow)"));
+		assertTrue(d.contains("Type: Flow Service (service.flow)"));
 	}
 
 	@Test
@@ -217,7 +217,7 @@ class ViewModelTest {
 			}
 		};
 		FilterOptions fo = FilterOptions.from(idx);
-		assertEquals(List.of("Flow service", "Trigger"), fo.types().stream().map(ArtifactType::displayName).toList());
+		assertEquals(List.of("Flow Service", "Trigger"), fo.types().stream().map(ArtifactType::displayName).toList());
 		assertEquals(List.of("A", "B", "Empty"), fo.packages());
 		assertEquals(List.of("a", "z"), fo.namespaces());
 	}
@@ -306,7 +306,7 @@ class ViewModelTest {
 		};
 		FilterOptions fo = FilterOptions.from(idx);
 		assertEquals(2, fo.itemCount());
-		assertEquals(List.of("Flow service", "Trigger"), fo.types().stream().map(ArtifactType::displayName).toList());
+		assertEquals(List.of("Flow Service", "Trigger"), fo.types().stream().map(ArtifactType::displayName).toList());
 		assertFalse(fo.types().contains(ArtifactType.FOLDER));
 	}
 

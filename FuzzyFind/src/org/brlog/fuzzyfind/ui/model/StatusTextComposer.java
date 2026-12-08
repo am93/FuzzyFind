@@ -118,6 +118,11 @@ public final class StatusTextComposer {
 	 * and error. Every line is scrubbed again; no credentials are ever part of the input.
 	 */
 	public static String fullReport(ScanReport report, ZoneId zone) {
+		return fullReport(report, zone, null);
+	}
+
+	/** As {@link #fullReport(ScanReport, ZoneId)}, plus the "Type breakdown" of the given (current) index. */
+	public static String fullReport(ScanReport report, ZoneId zone, org.brlog.fuzzyfind.index.ArtifactIndex index) {
 		if (report == null) {
 			return "No scan report available."; //$NON-NLS-1$
 		}
@@ -133,6 +138,12 @@ public final class StatusTextComposer {
 				+ report.problemPackages());
 		line(sb, "Packages skipped: " + report.skippedPackages().size()); //$NON-NLS-1$
 		line(sb, "Errors: " + report.errors().size()); //$NON-NLS-1$
+		if (index != null) {
+			sb.append("\nType breakdown (items in the index):\n"); //$NON-NLS-1$
+			for (String l : TypeBreakdown.of(index).lines()) {
+				line(sb, "  " + l); //$NON-NLS-1$
+			}
+		}
 		sb.append("\nPackage results:\n"); //$NON-NLS-1$
 		for (PackageScanResult r : report.packageResults()) {
 			line(sb, "  " + r.packageName() + ": " + r.status() + ", " + r.artifactCount() + " records, " //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$

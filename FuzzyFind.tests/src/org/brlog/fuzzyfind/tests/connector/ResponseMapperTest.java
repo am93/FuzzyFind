@@ -75,7 +75,7 @@ class ResponseMapperTest {
 		assertEquals(ArtifactType.SERVICE_ADAPTER, ResponseMapper.mapType("service", "adapterService"));
 		assertEquals(ArtifactType.SERVICE_ADAPTER, ResponseMapper.mapType("adapterService", null));
 		assertEquals(ArtifactType.SERVICE_OTHER, ResponseMapper.mapType("service", null));
-		assertEquals(ArtifactType.SERVICE_OTHER, ResponseMapper.mapType("webService", null));
+		assertEquals(ArtifactType.WS_DESCRIPTOR, ResponseMapper.mapType("webService", null));
 		assertEquals(ArtifactType.DOCUMENT_TYPE, ResponseMapper.mapType("record", null));
 		assertEquals(ArtifactType.SPECIFICATION, ResponseMapper.mapType("specification", null));
 		assertEquals(ArtifactType.TRIGGER, ResponseMapper.mapType("trigger", null));
@@ -85,7 +85,7 @@ class ResponseMapperTest {
 		assertEquals(ArtifactType.SCHEMA_XML, ResponseMapper.mapType("xmlSchema", null));
 		assertEquals(ArtifactType.SCHEMA_FLATFILE, ResponseMapper.mapType("flatFileSchema", null));
 		assertEquals(ArtifactType.SCHEMA_JSON, ResponseMapper.mapType("jsonSchema", null));
-		assertEquals(ArtifactType.UNKNOWN, ResponseMapper.mapType("???", null));
+		assertEquals(ArtifactType.UNKNOWN, ResponseMapper.mapType("???", null)); // no usable value at all
 		assertEquals(ArtifactType.UNKNOWN, ResponseMapper.mapType(null, null));
 	}
 
@@ -151,7 +151,8 @@ class ResponseMapperTest {
 		assertEquals(ArtifactType.SERVICE_FLOW, r.get(2).type());
 		assertEquals("a", r.get(2).namespace());
 		assertEquals("a:doc", r.get(3).id().qualifiedName());
-		assertEquals(ArtifactType.UNKNOWN, r.get(4).type()); // never dropped
+		assertTrue(r.get(4).type().isDynamic()); // never dropped, never a bare Unknown
+		assertEquals("Future Thing", r.get(4).type().displayName());
 		assertEquals("futureThing", r.get(4).extra().get("rawType"));
 	}
 

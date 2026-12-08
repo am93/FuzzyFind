@@ -90,7 +90,7 @@ class HttpInvokeConnectorMockServerTest {
 			assertEquals(ArtifactType.DOCUMENT_TYPE, util.get(2).type());
 			assertEquals(ArtifactType.TRIGGER, util.get(3).type());
 			assertEquals(ArtifactType.ADAPTER_CONNECTION, util.get(4).type());
-			assertEquals(ArtifactType.UNKNOWN, util.get(5).type());
+			assertEquals("Some Future Kind", util.get(5).type().displayName());
 			assertEquals("someFutureKind", util.get(5).extra().get("rawType"));
 
 			List<ArtifactRecord> orders = c.listChildren("PkgA", "pkga.orders", CancellationToken.NONE);

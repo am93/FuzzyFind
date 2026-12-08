@@ -86,6 +86,14 @@ def schedule():
 def folder():
     c = Canvas(); c.poly([(1, 3), (6, 3), (7.5, 5), (15, 5), (15, 13), (1, 13)], (225, 175, 50, 255))
     c.rrect(1, 6, 15, 13.5, 1, (245, 205, 90, 255)); return c
+def webservice():
+    c = Canvas(); c.rrect(1, 1, 15, 15, 3, (30, 140, 160, 255))
+    c.circle(8, 8, 4.6, W, ring=1.2); c.line(3.4, 8, 12.6, 8, 1, W); c.line(8, 3.4, 8, 12.6, 1, W)
+    c.shape(lambda x, y: ((x - 8) / 2.2) ** 2 + ((y - 8) / 4.6) ** 2 <= 1 and ((x - 8) / 2.2) ** 2 + ((y - 8) / 4.6) ** 2 >= 0.55, W); return c
+def rest():
+    c = Canvas(); c.rrect(1, 1, 15, 15, 3, (200, 90, 60, 255))
+    c.line(4, 5.5, 11, 5.5, 1.3, W); c.poly([(11, 3.2), (13.5, 5.5), (11, 7.8)], W)
+    c.line(5, 10.5, 12, 10.5, 1.3, W); c.poly([(5, 8.2), (2.5, 10.5), (5, 12.8)], W); return c
 def unknown():
     c = Canvas(); c.rrect(1, 1, 15, 15, 3, (130, 130, 130, 255))
     c.circle(8, 6, 2.6, W, ring=1.4); c.line(8, 8.5, 8, 10, 1.4, W); c.circle(8, 12.3, 0.9, W); return c
@@ -102,7 +110,7 @@ def serverlead(col):
     return lambda: server(col)
 
 ICONS = {
-    'service': service, 'document': document, 'schema': schema, 'adapter': adapter, 'trigger': trigger,
+    'service': service, 'webservice': webservice, 'rest': rest, 'document': document, 'schema': schema, 'adapter': adapter, 'trigger': trigger,
     'schedule': schedule, 'folder': folder, 'unknown': unknown, 'package': package,
     'server-ok': lambda: server((60, 200, 90, 255)), 'server-off': lambda: server((150, 150, 150, 255)),
     'server-error': lambda: server((225, 60, 50, 255)),

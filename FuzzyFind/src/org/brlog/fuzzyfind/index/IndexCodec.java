@@ -19,6 +19,7 @@ import java.util.zip.CRC32;
 import org.brlog.fuzzyfind.model.ArtifactId;
 import org.brlog.fuzzyfind.model.ArtifactRecord;
 import org.brlog.fuzzyfind.model.ArtifactType;
+import org.brlog.fuzzyfind.model.NodeTypeMapping;
 import org.brlog.fuzzyfind.model.PackageInfo;
 import org.brlog.fuzzyfind.model.PackageScanResult;
 import org.brlog.fuzzyfind.model.ScanReport;
@@ -429,9 +430,32 @@ final class IndexCodec {
 		ArtifactRecord.Builder b = ArtifactRecord.builder(new ArtifactId(profileId, pkg, qn), name).namespace(ns)
 				.type(type).description(desc).displayName(display).parentFolder(parent).lastModified(lm);
 		long extras = in.varint();
+		Map<String, String> raw = null;
 		for (long i = 0; i < extras; i++) {
 			String k = in.dict(dict);
-			b.extra(k, in.str());
+			String v = in.str();
+			b.extra(k, v);
+			if (k.equals("rawType") || k.equals("rawSubType") || k.equals("svcSubType") || k.equals("nodeSubType")) {
+				if (raw == null) {
+					raw = new HashMap<>(4);
+				}
+				raw.put(k, v);
+			}
+		}
+		if (raw != null && !type.equals(ArtifactType.FOLDER) && !type.equals(ArtifactType.SCHEDULE)) {
+			// Re-derive from the stored raw server values: indexes written by an older build carry coarse or Unknown
+			// types, the mapping table has improved since (no rescan needed when the raw values were stored).
+			String key = raw.get("rawType") + "\u0000" + raw.get("rawSubType") + "\u0000" + raw.get("svcSubType")
+					+ "\u0000" + raw.get("nodeSubType");
+			ArtifactType derived = types.get(key);
+			if (derived == null) {
+				derived = NodeTypeMapping.map(raw.get("rawType"), raw.get("nodeSubType"), raw.get("rawSubType"),
+						raw.get("svcSubType"));
+				types.put(key, derived);
+			}
+			if (!derived.equals(type) && !derived.equals(ArtifactType.UNKNOWN)) {
+				b.type(derived);
+			}
 		}
 		return b.build();
 	}

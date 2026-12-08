@@ -7,7 +7,7 @@ Status: the UI is **compiled and code reviewed, but has NOT been run in a live E
 
 1. Server row: profile combo, **Test connection** (read-only request, result shown inline, no credentials in the
    text), **Manage profiles...** (opens Preferences > FuzzyFind > Servers).
-2. Search row: search field (clear icon; Esc clears), Type filter, Package filter, Namespace prefix (editable, offers
+2. Search row: search field (clear icon; Esc clears), Type filter (types are taken from the index, incl. types named after unmapped raw server values), Package filter, Namespace prefix (editable, offers
    top-level namespaces). All filter values come from the local index; no server calls.
 3. Inline message line (errors/warnings/info; also written to the Eclipse log, scrubbed).
 4. Results table (virtual), columns in this order: **Package**, **Type** (icon + text), **Name** (matching characters
@@ -16,7 +16,8 @@ Status: the UI is **compiled and code reviewed, but has NOT been run in a live E
    Match highlighting in Path is drawn only when the match offsets map onto it. Folders are not items: they are
    never listed, counted, offered in the Type filter, or shown in details (they may still exist in an index written by an older build).
    View menu and the results context menu also offer **Copy scan trace** (request trace of the last scan of the selected
-   server, next to **Copy scan report**; a message is shown when no scan ran in this session).
+   server, next to **Copy scan report**; a message is shown when no scan ran in this session). The trace holds a type survey
+   (distinct node type / service type / sub type combinations with counts); the report holds a "Type breakdown" (type: count).
 5. Status line: connection state, `Indexed: N items` (folders excluded), last scan time, last scan status
    (Success / Partial (N packages failed) / Failed / Cancelled). A Partial or Failed scan adds a coloured
    `!! SCAN PARTIAL: N problems - hover for details, View menu > Copy scan report` part; the tooltip shows the total
@@ -52,7 +53,7 @@ Search always runs against the local cache, also when the server is unreachable.
 
 Open in Designer (enabled only if an opener contribution can open the record; see DESIGNER-INTEGRATION.md),
 Copy Qualified Name (`ns.sub:name`), Copy Path (`relative/path/name`), Show Details (package, type, name, path, then all
-indexed metadata), Copy scan report, Rescan this server.
+indexed metadata, including the raw `rawType`, `rawSubType`, `svcSubType`, `nodeSubType` values), Copy scan report, Rescan this server.
 
 ## Preferences (Window > Preferences > FuzzyFind)
 

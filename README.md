@@ -7,7 +7,7 @@ then answers every keystroke from that local index, so searching works instantly
 It is **strictly read-only** towards the server: it only sends HTTP GET requests to a fixed allowlist of seven list/get
 services and never creates, changes, deletes, locks or runs anything.
 
-> **Status: early version (0.2.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
+> **Status: early version (0.3.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
 > See [Verification status](#verification-status) before relying on any statement below.
 
 ## Contents
@@ -156,7 +156,7 @@ If your default JDK is not 17, point `JAVA_HOME` at a JDK 17 for the command, fo
 Results:
 
 - p2 repository: `FuzzyFindRepository/target/repository`
-- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.2.0-SNAPSHOT.zip`
+- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.3.0-SNAPSHOT.zip`
 
 More build details: [BUILD.md](BUILD.md).
 
@@ -165,7 +165,7 @@ More build details: [BUILD.md](BUILD.md).
 Install as a local p2 repository (this is how a build is tested; no update site is published):
 
 1. Build (above). If the repository lives on another machine, unzip
-   `org.brlog.fuzzyfind.repository-0.2.0-SNAPSHOT.zip` there.
+   `org.brlog.fuzzyfind.repository-0.3.0-SNAPSHOT.zip` there.
 2. In Designer: **Help > Install New Software...**
 3. Click **Add...**, then **Local...**, choose the directory `FuzzyFindRepository/target/repository`, give it a name
    (for example "FuzzyFind local") and confirm.
@@ -355,18 +355,26 @@ is **Not supported** for every row (see [docs/DESIGNER-INTEGRATION.md](docs/DESI
 | Artifact | Discoverable | Identified by | Metadata | Openable in Designer |
 |---|---|---|---|---|
 | Package | Supported (`packageList` exists, confirmed by 2+ sources); output fields Assumed | package name | enabled flag, description, version (when present in the response) - Assumed | Not supported |
-| Folder (interface) | Walked for traversal only, not indexed; type string Assumed | dotted namespace `a.b` | none | Not supported |
-| Flow / Java / adapter / other service | Supported listing; sub type strings Assumed | `a.b:name` | raw type, comment and date when present - Assumed | Not supported |
-| Document type, specification | Assumed (type strings guessed) | `a.b:name` | as above | Not supported |
-| XML, flat file, JSON schema | Assumed (type strings guessed) | `a.b:name` | as above | Not supported |
-| Trigger | Listing Assumed; trigger report Partial (one source) | `a.b:name` | state attributes `trigger.*` - Unverified fields | Not supported |
-| Adapter connection | Listing Assumed; `listAllResources` Partial (one source) | `a.b:name` | `connection.*` - Unverified fields | Not supported |
-| Adapter service / notification | Assumed | `a.b:name` | as above | Not supported |
-| Scheduled task | `getUserTaskList` Supported (documentation excerpt); fields Assumed | `schedule:<oid>`, attributed to the package of its service | oid, service, type, state | Not supported |
-| Anything else (for example JMS triggers, web service descriptors, REST resources, Java services with unusual type strings) | Unverified | - | indexed as "Unknown" with the raw type kept, or, if a type string is mapped incorrectly, in the wrong category | Not supported |
+| Folder (`interface`) | Walked for traversal only, not indexed; node type CONFIRMED from node files | dotted namespace `a.b` | none | Not supported |
+| Flow Service (`svc_type=flow`), Java Service (`java`), Adapter Service (`AdapterService`), XSLT Service (`xsltservice`) | Partial: values confirmed from IS generated node files, runtime `getNodeList` strings unverified | `a.b:name` | raw type values, comment and date when present | Not supported |
+| Web Service Connector (`flow` + `webservice`), Cloud Service | Partial | `a.b:name` | as above | Not supported |
+| Document Type (`record`), Specification (`spec`) | Partial (node file values) | `a.b:name` | as above | Not supported |
+| XML Schema (`schema`) | Partial (node file value); Flat File Schema / Dictionary and JSON Schema Unverified | `a.b:name` | as above | Not supported |
+| Web Service Descriptor (`webServiceDescriptor`), REST API Descriptor (`restDescriptor`), REST Resource (`restResource`) | Partial (node file values) | `a.b:name` | as above | Not supported |
+| Trigger (`webMethods/trigger`) | Listing Partial; trigger report Partial (one source); JMS and broker triggers are one type | `a.b:name` | state attributes `trigger.*` - Unverified fields | Not supported |
+| Adapter Connection (`ConnectionData`) | Listing Partial; `listAllResources` Partial (one source) | `a.b:name` | `connection.*` - Unverified fields | Not supported |
+| Adapter Notification (`AdapterRuntimeNotification`), Adapter Listener (`AdapterRuntimeListener`) | Partial (node file values) | `a.b:name` | as above | Not supported |
+| Scheduled Task | `getUserTaskList` Supported (documentation excerpt); fields Assumed | `schedule:<oid>`, attributed to the package of its service | oid, service, type, state | Not supported |
+| Anything else | Unverified | - | shown as a type named after the raw server values (for example `node_type=foo, svc_type=bar` becomes "Foo (bar)"), never as a bare "Unknown"; the raw values (`rawType`, `rawSubType` = service type, `svcSubType`, `nodeSubType`) are kept and shown in Show Details | Not supported |
+
+The type of an item is derived from the combination of node type, service type and service sub type. "Unclassified" is shown only for an
+item for which the server reported no type information at all. **Existing indexes** from earlier builds are re-derived at load
+time from the stored raw type, so most items get their proper type without a rescan; the service sub type was not stored then, so
+web service connectors and similar sub-type-only distinctions appear after the next rescan. **Copy scan trace** contains a type
+survey (distinct node type / service type / sub type combinations with counts) and **Copy scan report** a "Type breakdown".
 
 The exact mapping rules (A1 to A11) are in [docs/IS-API.md](docs/IS-API.md) and isolated in
-`FuzzyFind/src/org/brlog/fuzzyfind/connector/ResponseMapper.java`. Unknown type strings never fail a scan.
+`FuzzyFind/src/org/brlog/fuzzyfind/model/NodeTypeMapping.java` (table with evidence levels in [docs/IS-API.md](docs/IS-API.md)). Unknown type strings never fail a scan.
 
 ## Known limitations
 

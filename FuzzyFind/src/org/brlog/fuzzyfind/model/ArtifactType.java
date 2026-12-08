@@ -22,24 +22,40 @@ public final class ArtifactType implements Comparable<ArtifactType> {
 	/** Icon key used by types that have no dedicated icon. The UI maps icon keys to images. */
 	public static final String GENERIC_ICON_KEY = "generic";
 
+	/** Id prefix of dynamic types; no registered id starts with it. */
+	public static final String DYNAMIC_PREFIX = "other:";
+
 	// Must be declared before the constants below (static initialisation order).
 	private static final Map<String, ArtifactType> REGISTRY = new ConcurrentHashMap<>();
 
-	public static final ArtifactType SERVICE_FLOW = register("service.flow", "Flow service", "service-flow");
-	public static final ArtifactType SERVICE_JAVA = register("service.java", "Java service", "service-java");
-	public static final ArtifactType SERVICE_ADAPTER = register("service.adapter", "Adapter service", "service-adapter");
+	// Display names follow the names Designer uses. Ids are persisted: never change them.
+	public static final ArtifactType SERVICE_FLOW = register("service.flow", "Flow Service", "service-flow");
+	public static final ArtifactType SERVICE_JAVA = register("service.java", "Java Service", "service-java");
+	public static final ArtifactType SERVICE_ADAPTER = register("service.adapter", "Adapter Service", "service-adapter");
+	public static final ArtifactType SERVICE_XSLT = register("service.xslt", "XSLT Service", "service-xslt");
+	public static final ArtifactType SERVICE_CLOUD = register("service.cloud", "Cloud Service", "service-cloud");
+	public static final ArtifactType SERVICE_WS_CONNECTOR = register("service.wsconnector", "Web Service Connector",
+			"webservice-connector");
 	public static final ArtifactType SERVICE_OTHER = register("service.other", "Service", "service");
-	public static final ArtifactType DOCUMENT_TYPE = register("document.type", "Document type", "document-type");
+	public static final ArtifactType DOCUMENT_TYPE = register("document.type", "Document Type", "document-type");
 	public static final ArtifactType SPECIFICATION = register("specification", "Specification", "specification");
-	public static final ArtifactType SCHEMA_XML = register("schema.xml", "XML schema", "schema-xml");
-	public static final ArtifactType SCHEMA_FLATFILE = register("schema.flatfile", "Flat file schema", "schema-flatfile");
-	public static final ArtifactType SCHEMA_JSON = register("schema.json", "JSON schema", "schema-json");
-	public static final ArtifactType ADAPTER_CONNECTION = register("adapter.connection", "Adapter connection", "adapter-connection");
-	public static final ArtifactType ADAPTER_NOTIFICATION = register("adapter.notification", "Adapter notification", "adapter-notification");
+	public static final ArtifactType SCHEMA_XML = register("schema.xml", "XML Schema", "schema-xml");
+	public static final ArtifactType SCHEMA_FLATFILE = register("schema.flatfile", "Flat File Schema", "schema-flatfile");
+	public static final ArtifactType SCHEMA_FLATFILE_DICTIONARY = register("schema.flatfile.dictionary",
+			"Flat File Dictionary", "schema-flatfile");
+	public static final ArtifactType SCHEMA_JSON = register("schema.json", "JSON Schema", "schema-json");
+	public static final ArtifactType ADAPTER_CONNECTION = register("adapter.connection", "Adapter Connection", "adapter-connection");
+	public static final ArtifactType ADAPTER_NOTIFICATION = register("adapter.notification", "Adapter Notification", "adapter-notification");
+	public static final ArtifactType ADAPTER_LISTENER = register("adapter.listener", "Adapter Listener", "adapter-listener");
 	public static final ArtifactType TRIGGER = register("trigger", "Trigger", "trigger");
-	public static final ArtifactType SCHEDULE = register("schedule", "Scheduled task", "schedule");
+	public static final ArtifactType WS_DESCRIPTOR = register("webservice.descriptor", "Web Service Descriptor",
+			"webservice-descriptor");
+	public static final ArtifactType REST_DESCRIPTOR = register("rest.descriptor", "REST API Descriptor", "rest-descriptor");
+	public static final ArtifactType REST_RESOURCE = register("rest.resource", "REST Resource", "rest-resource");
+	public static final ArtifactType SCHEDULE = register("schedule", "Scheduled Task", "schedule");
 	public static final ArtifactType FOLDER = register("folder", "Folder", "folder");
-	public static final ArtifactType UNKNOWN = register("unknown", "Unknown", GENERIC_ICON_KEY);
+	/** Only for an item that reported no type information at all (never for an unrecognised but reported type). */
+	public static final ArtifactType UNKNOWN = register("unknown", "Unclassified", GENERIC_ICON_KEY);
 
 	private final String id;
 	private final String displayName;
@@ -70,8 +86,9 @@ public final class ArtifactType implements Comparable<ArtifactType> {
 	}
 
 	/**
-	 * Lookup by id. A null or blank id gives {@link #UNKNOWN}; an unregistered id gives a placeholder that preserves
-	 * the id (display name = id, generic icon).
+	 * Lookup by id. A null or blank id gives {@link #UNKNOWN}; a dynamic id ({@link #DYNAMIC_PREFIX}, see
+	 * {@link NodeTypeMapping#dynamicType}) is decoded into its humanised display name; any other unregistered id gives
+	 * a placeholder that preserves the id (display name = id, generic icon).
 	 */
 	public static ArtifactType of(String id) {
 		if (id == null || id.isBlank()) {
@@ -79,7 +96,23 @@ public final class ArtifactType implements Comparable<ArtifactType> {
 		}
 		String key = id.trim();
 		ArtifactType t = REGISTRY.get(key);
-		return t != null ? t : new ArtifactType(key, key, GENERIC_ICON_KEY);
+		if (t != null) {
+			return t;
+		}
+		if (key.startsWith(DYNAMIC_PREFIX)) {
+			return NodeTypeMapping.dynamicFromId(key);
+		}
+		return new ArtifactType(key, key, GENERIC_ICON_KEY);
+	}
+
+	/** Creates an unregistered type (used for dynamic types derived from raw server values). */
+	static ArtifactType unregistered(String id, String displayName) {
+		return new ArtifactType(id, displayName, GENERIC_ICON_KEY);
+	}
+
+	/** True for a type derived from raw server values that the mapping table does not know. */
+	public boolean isDynamic() {
+		return id.startsWith(DYNAMIC_PREFIX);
 	}
 
 	/** Snapshot of all registered types sorted by id. */
