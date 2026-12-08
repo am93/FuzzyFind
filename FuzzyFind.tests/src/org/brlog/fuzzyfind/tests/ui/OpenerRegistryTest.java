@@ -40,6 +40,8 @@ class OpenerRegistryTest {
 		assertFalse(r.isOpened());
 		assertEquals(NoopOpener.MESSAGE, r.message());
 		assertTrue(NoopOpener.MESSAGE.startsWith("Opening in Designer is not available"));
+		assertTrue(NoopOpener.MESSAGE.contains("Copy Designer integration report"));
+		assertTrue(NoopOpener.MESSAGE.contains("configure"));
 	}
 
 	@Test

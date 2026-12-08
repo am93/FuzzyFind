@@ -14,6 +14,15 @@ public final class ExtensionOpeners {
 
 	public static OpenerRegistry load() {
 		OpenerRegistry reg = new OpenerRegistry();
+		loadExtensions(reg);
+		// Built-in fallbacks, after all extension contributions: workspace resources (unverified layout guess), then
+		// the user-configured command (active only if configured).
+		reg.add("*", WorkbenchWorkspaceAccess.createOpener()); //$NON-NLS-1$
+		reg.add("*", WorkbenchOpenerSupport.createOpener()); //$NON-NLS-1$
+		return reg;
+	}
+
+	private static void loadExtensions(OpenerRegistry reg) {
 		try {
 			for (IConfigurationElement e : Platform.getExtensionRegistry().getConfigurationElementsFor(EXTENSION_POINT)) {
 				try {
@@ -28,6 +37,5 @@ public final class ExtensionOpeners {
 		} catch (RuntimeException ex) {
 			Activator.logWarning("Could not read artifact opener extensions", ex); //$NON-NLS-1$
 		}
-		return reg;
 	}
 }

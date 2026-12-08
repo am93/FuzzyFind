@@ -37,7 +37,10 @@ import org.brlog.fuzzyfind.ui.model.ResultOrdering;
 import org.brlog.fuzzyfind.ui.model.StatusTextComposer;
 import org.brlog.fuzzyfind.ui.model.StatusTextComposer.Connection;
 import org.brlog.fuzzyfind.ui.open.ArtifactOpener;
+import org.brlog.fuzzyfind.ui.open.OpenFeedback;
 import org.brlog.fuzzyfind.ui.open.OpenResult;
+import org.brlog.fuzzyfind.ui.probe.ProbeCollector;
+import org.brlog.fuzzyfind.ui.probe.ProbeReport;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
@@ -507,6 +510,14 @@ public class FuzzyFindView extends ViewPart {
 		};
 		copyTraceAction.setToolTipText("Copies the request trace of the last scan (services called, HTTP status, sizes, short response samples; no credentials) to the clipboard"); //$NON-NLS-1$
 		vm.add(copyTraceAction);
+		Action probeAction = new Action(OpenFeedback.REPORT_ACTION_NAME) {
+			@Override
+			public void run() {
+				copyDesignerReport();
+			}
+		};
+		probeAction.setToolTipText("Copies facts about this workbench (bundles, views, editors, commands, workspace layout; no credentials) to the clipboard. Run it inside webMethods Designer and send the text to the plug-in author."); //$NON-NLS-1$
+		vm.add(probeAction);
 		vm.add(new Action("Clear cache...") { //$NON-NLS-1$
 			@Override
 			public void run() {
@@ -528,7 +539,8 @@ public class FuzzyFindView extends ViewPart {
 		};
 		open.setEnabled(one && op.canOpen(sel.get(0).record()));
 		if (!open.isEnabled()) {
-			open.setToolTipText("Not available: copy the name instead."); //$NON-NLS-1$
+			open.setToolTipText("Not available: copy the name, or see " + OpenFeedback.CONFIG_PAGE_NAME + " and the view menu action \"" //$NON-NLS-1$ //$NON-NLS-2$
+					+ OpenFeedback.REPORT_ACTION_NAME + "\"."); //$NON-NLS-1$
 		}
 		m.add(open);
 		m.add(new Separator());
@@ -1078,11 +1090,33 @@ public class FuzzyFindView extends ViewPart {
 		if (sel.isEmpty()) {
 			return;
 		}
-		OpenResult r = services.openers().open(sel.get(0).record());
+		ArtifactRecord rec = sel.get(0).record();
+		OpenResult r = services.openers().open(rec);
 		if (r.isOpened()) {
 			showMessage(IStatus.OK, ""); //$NON-NLS-1$
 		} else {
-			showMessage(IStatus.INFO, r.message());
+			boolean copied = false;
+			if (clipboard != null) {
+				clipboard.setContents(new Object[] { rec.id().qualifiedName() }, new Transfer[] { TextTransfer.getInstance() });
+				copied = true;
+			}
+			showMessage(IStatus.INFO, OpenFeedback.unsupportedWithCopy(r, copied));
+		}
+	}
+
+	private void copyDesignerReport() {
+		if (clipboard == null) {
+			return;
+		}
+		try {
+			String text = ProbeReport.format(ProbeCollector.collect(), System.getProperty("user.home"), //$NON-NLS-1$
+					System.getProperty("user.name")); //$NON-NLS-1$
+			clipboard.setContents(new Object[] { text }, new Transfer[] { TextTransfer.getInstance() });
+			showMessage(IStatus.INFO, "Designer integration report copied to the clipboard (" + text.length() //$NON-NLS-1$
+					+ " characters). Paste it into a message to the plug-in author."); //$NON-NLS-1$
+		} catch (RuntimeException | LinkageError e) {
+			Activator.logWarning("Could not build the Designer integration report", e); //$NON-NLS-1$
+			showMessage(IStatus.WARNING, "Could not build the Designer integration report: " + e.getClass().getSimpleName()); //$NON-NLS-1$
 		}
 	}
 

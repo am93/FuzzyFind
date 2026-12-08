@@ -7,7 +7,7 @@ then answers every keystroke from that local index, so searching works instantly
 It is **strictly read-only** towards the server: it only sends HTTP GET requests to a fixed allowlist of seven list/get
 services and never creates, changes, deletes, locks or runs anything.
 
-> **Status: early version (0.4.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
+> **Status: early version (0.5.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
 > See [Verification status](#verification-status) before relying on any statement below.
 
 ## Contents
@@ -55,7 +55,10 @@ This section is the honest summary. Everything not listed under "Verified" must 
   secure storage prompts and the preference pages are untested.
 - **Designer compatibility is unverified.** The target is webMethods Designer 11.1, but whether this plug-in installs
   and runs in it was not tested (see next section).
-- **Opening an artifact in Designer is not implemented.** No public API for it was found. See
+- **Opening an artifact in Designer is unverified.** No public API for it was found. Built-in best-effort openers exist
+  (a workspace-resource guess and a user-configured command) plus the view menu action "Copy Designer integration
+  report" to collect the facts needed; without a match "Open in Designer" is disabled and Enter copies the name to the
+  clipboard. Paste the report back to make this real. See
   [docs/DESIGNER-INTEGRATION.md](docs/DESIGNER-INTEGRATION.md).
 - Which Integration Server account and permissions are sufficient is unverified.
 - Whether the seven allowlisted services are free of side effects is unverified (they are read-style by name and by the
@@ -156,7 +159,7 @@ If your default JDK is not 17, point `JAVA_HOME` at a JDK 17 for the command, fo
 Results:
 
 - p2 repository: `FuzzyFindRepository/target/repository`
-- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.4.0-SNAPSHOT.zip`
+- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.5.0-SNAPSHOT.zip`
 
 More build details: [BUILD.md](BUILD.md).
 
@@ -165,7 +168,7 @@ More build details: [BUILD.md](BUILD.md).
 Install as a local p2 repository (this is how a build is tested; no update site is published):
 
 1. Build (above). If the repository lives on another machine, unzip
-   `org.brlog.fuzzyfind.repository-0.4.0-SNAPSHOT.zip` there.
+   `org.brlog.fuzzyfind.repository-0.5.0-SNAPSHOT.zip` there.
 2. In Designer: **Help > Install New Software...**
 3. Click **Add...**, then **Local...**, choose the directory `FuzzyFindRepository/target/repository`, give it a name
    (for example "FuzzyFind local") and confirm.
@@ -386,7 +389,7 @@ order. Keyboard: Down/Up move between field and table, Ctrl+C / Cmd+C copies the
 Status values: **Supported** = confirmed by two or more independent sources; **Partial** = one source; **Assumed** =
 implemented from an assumption about response shapes, no source or only a guess; **Unverified** = no evidence; **Not
 supported** = not implemented. No row has been verified against a real Integration Server 11.1. "Openable in Designer"
-is **Not supported** for every row (see [docs/DESIGNER-INTEGRATION.md](docs/DESIGNER-INTEGRATION.md)).
+is **Not supported** (no verified opener) for every row (see [docs/DESIGNER-INTEGRATION.md](docs/DESIGNER-INTEGRATION.md)).
 
 | Artifact | Discoverable | Identified by | Metadata | Openable in Designer |
 |---|---|---|---|---|

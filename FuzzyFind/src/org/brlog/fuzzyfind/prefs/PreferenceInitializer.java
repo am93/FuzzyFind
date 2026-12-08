@@ -20,5 +20,8 @@ public class PreferenceInitializer extends AbstractPreferenceInitializer {
 		n.putInt(GeneralSettings.CONNECT_TIMEOUT_SEC, GeneralSettings.DEFAULT_CONNECT_TIMEOUT_SEC);
 		n.put(GeneralSettings.EXCLUDED_PACKAGE_PATTERNS, ""); //$NON-NLS-1$
 		n.putInt(GeneralSettings.READ_TIMEOUT_SEC, GeneralSettings.DEFAULT_READ_TIMEOUT_SEC);
+		n.put(OpenerSettings.COMMAND_ID, ""); //$NON-NLS-1$
+		n.put(OpenerSettings.PARAMETER_ID, ""); //$NON-NLS-1$
+		n.put(OpenerSettings.VIEW_ID, ""); //$NON-NLS-1$
 	}
 }

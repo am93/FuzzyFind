@@ -40,6 +40,12 @@
             id="org.brlog.fuzzyfind.ui.exclusions"
             name="Exclusions">
       </page>
+      <page
+            category="org.brlog.fuzzyfind.ui.preferences"
+            class="org.brlog.fuzzyfind.ui.DesignerIntegrationPreferencePage"
+            id="org.brlog.fuzzyfind.ui.designer"
+            name="Designer integration">
+      </page>
    </extension>
    <extension point="org.eclipse.core.runtime.preferences">
       <initializer class="org.brlog.fuzzyfind.prefs.PreferenceInitializer"/>
