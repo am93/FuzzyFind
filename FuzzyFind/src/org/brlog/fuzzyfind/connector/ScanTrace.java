@@ -19,12 +19,13 @@ import java.util.regex.Pattern;
  */
 public final class ScanTrace {
 	public static final int MAX_CHARS = 200 * 1024;
-	public static final int MAX_SAMPLE = 1500;
+	public static final int MAX_SAMPLE = 600;
 	/** Distinct (service, parameter-name-set) shapes whose first answer is always sampled. */
 	public static final int MAX_SHAPE_SAMPLES = 6;
 	/** Samples kept for answers that produced zero items / a protocol error (on top of the shape samples). */
-	public static final int MAX_SUSPECT_SAMPLES = 40;
+	public static final int MAX_SUSPECT_SAMPLES = 15;
 
+	private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\p{Cf}\\u2028\\u2029]");
 	private static final Pattern AUTHORIZATION = Pattern.compile("(?i)authori[sz]ation");
 
 	/** One request; the sample may be attached later by {@link ScanTrace#sample}. */
@@ -138,6 +139,8 @@ public final class ScanTrace {
 	public synchronized String render() {
 		StringBuilder sb = new StringBuilder();
 		sb.append("FuzzyFind scan trace (").append(entries.size() + dropped).append(" request(s))\n");
+		sb.append("NOTE: contains short, best-effort redacted samples of server responses (names, types, counts); ")
+				.append("review before sharing.\n");
 		for (Entry e : entries) {
 			sb.append(e.line).append('\n');
 			if (e.survey != null) {
@@ -163,6 +166,7 @@ public final class ScanTrace {
 
 	static String sampleOf(String body) {
 		String s = clean(body, MAX_SAMPLE + 40);
+		s = CredentialScrubber.scrubSample(s);
 		if (s.length() > MAX_SAMPLE) {
 			s = s.substring(0, MAX_SAMPLE) + "...[truncated]";
 		}
@@ -177,7 +181,7 @@ public final class ScanTrace {
 		String s = text.length() > max * 4 ? text.substring(0, max * 4) : text;
 		s = CredentialScrubber.scrub(s);
 		s = AUTHORIZATION.matcher(s).replaceAll("[removed]");
-		s = s.replace('\r', ' ').replace('\n', ' ');
+		s = CONTROL.matcher(s).replaceAll(" ");
 		return s.length() > max ? s.substring(0, max) : s;
 	}
 

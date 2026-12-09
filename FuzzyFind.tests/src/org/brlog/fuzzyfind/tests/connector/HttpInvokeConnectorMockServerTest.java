@@ -371,4 +371,18 @@ class HttpInvokeConnectorMockServerTest {
 	void responseBoundIsAtMostEightMegabytes() {
 		assertTrue(HttpInvokeConnector.MAX_RESPONSE_BYTES <= 8 * 1024 * 1024);
 	}
+
+	@Test
+	void malformedHostBecomesAFailedConnectionNotAnException() throws Exception {
+		for (String host : new String[] { "a_b", "a.b:80", "bad host", "[::1", "x%40y" }) {
+			ServerProfile p = server.profileBuilder("bad").host(host).build();
+			try (IsConnector c = new HttpInvokeConnectorFactory().create(p, GOOD)) {
+				ConnectionStatus st = c.testConnection();
+				assertFalse(st.isOk(), host);
+				ConnectorException e = assertThrows(ConnectorException.class, () -> c.listPackages(CancellationToken.NONE), host);
+				assertEquals(ErrorKind.NETWORK, e.kind(), host);
+			}
+		}
+		assertTrue(server.requestLog().isEmpty());
+	}
 }

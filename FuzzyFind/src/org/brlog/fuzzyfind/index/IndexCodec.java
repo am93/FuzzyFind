@@ -77,6 +77,7 @@ final class IndexCodec {
 		private boolean finished;
 
 		Writer(Path file, int version, long generation, String profileId, Instant createdAt) throws IOException {
+			OwnerOnly.createFile(file);
 			this.fos = new FileOutputStream(file.toFile());
 			boolean ok = false;
 			try {

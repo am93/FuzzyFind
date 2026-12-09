@@ -7,7 +7,7 @@ then answers every keystroke from that local index, so searching works instantly
 It is **strictly read-only** towards the server: it only sends HTTP GET requests to a fixed allowlist of seven list/get
 services and never creates, changes, deletes, locks or runs anything.
 
-> **Status: early version (0.5.0-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
+> **Status: early version (0.5.1-SNAPSHOT), not verified against a real Integration Server or a running Designer.**
 > See [Verification status](#verification-status) before relying on any statement below.
 
 ## Contents
@@ -159,7 +159,7 @@ If your default JDK is not 17, point `JAVA_HOME` at a JDK 17 for the command, fo
 Results:
 
 - p2 repository: `FuzzyFindRepository/target/repository`
-- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.5.0-SNAPSHOT.zip`
+- zipped repository: `FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.5.1-SNAPSHOT.zip`
 
 More build details: [BUILD.md](BUILD.md).
 
@@ -168,7 +168,7 @@ More build details: [BUILD.md](BUILD.md).
 Install as a local p2 repository (this is how a build is tested; no update site is published):
 
 1. Build (above). If the repository lives on another machine, unzip
-   `org.brlog.fuzzyfind.repository-0.5.0-SNAPSHOT.zip` there.
+   `org.brlog.fuzzyfind.repository-0.5.1-SNAPSHOT.zip` there.
 2. In Designer: **Help > Install New Software...**
 3. Click **Add...**, then **Local...**, choose the directory `FuzzyFindRepository/target/repository`, give it a name
    (for example "FuzzyFind local") and confirm.

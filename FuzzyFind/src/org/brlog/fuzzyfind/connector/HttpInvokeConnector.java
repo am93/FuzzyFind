@@ -291,10 +291,20 @@ public final class HttpInvokeConnector implements IsConnector, IsEnrichmentSourc
 		} catch (IllegalArgumentException e) {
 			throw new ConnectorException(ConnectorException.ErrorKind.NETWORK, "Invalid server address");
 		}
+		String scheme = uri.getScheme();
+		if (uri.getHost() == null || uri.getUserInfo() != null || scheme == null
+				|| !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+			throw new ConnectorException(ConnectorException.ErrorKind.NETWORK, "Invalid server address");
+		}
 		String auth = basicAuthHeader();
-		HttpRequest request = HttpRequest.newBuilder(uri).GET()
-				.timeout(Duration.ofMillis(profile.readTimeoutMillis())).header("Accept", "application/json")
-				.header("Authorization", auth).header("User-Agent", "FuzzyFind").build();
+		HttpRequest request;
+		try {
+			request = HttpRequest.newBuilder(uri).GET().timeout(Duration.ofMillis(profile.readTimeoutMillis()))
+					.header("Accept", "application/json").header("Authorization", auth)
+					.header("User-Agent", "FuzzyFind").build();
+		} catch (IllegalArgumentException e) {
+			throw new ConnectorException(ConnectorException.ErrorKind.NETWORK, "Invalid server address");
+		}
 
 		long t0 = System.nanoTime();
 		lastDigest = null;

@@ -614,4 +614,29 @@ class FileIndexStoreTest {
 			}
 		}
 	}
+
+	@Test
+	void indexFilesAndDirectoriesAreOwnerOnlyWhereSupported() throws Exception {
+		if (!java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+			return; // nothing to check on this platform
+		}
+		Path cache = root.resolve("cache-root");
+		FileIndexStore store = new FileIndexStore(cache, P);
+		long gen = commitSimple(store, P, "PkgA", 2);
+		commitSimple(store, P, "PkgA", 3);
+		java.util.Set<java.nio.file.attribute.PosixFilePermission> none = java.util.EnumSet
+				.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+						java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
+						java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
+		try (Stream<Path> s = Files.walk(cache.resolve(P))) {
+			for (Path p : (Iterable<Path>) s::iterator) {
+				java.util.Set<java.nio.file.attribute.PosixFilePermission> perms = Files.getPosixFilePermissions(p);
+				assertTrue(none.containsAll(perms), p + " has " + perms);
+				if (Files.isRegularFile(p)) {
+					assertFalse(perms.contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE), p + "");
+				}
+			}
+		}
+		assertTrue(gen > 0);
+	}
 }

@@ -166,7 +166,7 @@ public final class StatusTextComposer {
 	}
 
 	private static void line(StringBuilder sb, String text) {
-		sb.append(CredentialScrubber.scrub(text)).append('\n');
+		sb.append(CredentialScrubber.scrub(text).replaceAll("[\\p{Cntrl}\\p{Cf}\\u2028\\u2029]", " ")).append('\n');
 	}
 
 	/** Progress text while a scan runs. */

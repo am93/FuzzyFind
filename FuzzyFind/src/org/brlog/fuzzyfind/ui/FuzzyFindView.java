@@ -1042,7 +1042,7 @@ public class FuzzyFindView extends ViewPart {
 			if (sb.length() > 0) {
 				sb.append(System.lineSeparator());
 			}
-			sb.append(f.apply(s.record()));
+			sb.append(org.brlog.fuzzyfind.model.SafeText.sanitizeName(f.apply(s.record())));
 		}
 		clipboard.setContents(new Object[] { sb.toString() }, new Transfer[] { TextTransfer.getInstance() });
 	}
@@ -1075,7 +1075,7 @@ public class FuzzyFindView extends ViewPart {
 			return;
 		}
 		clipboard.setContents(new Object[] { trace.get() }, new Transfer[] { TextTransfer.getInstance() });
-		showMessage(IStatus.INFO, "Scan trace copied to the clipboard."); //$NON-NLS-1$
+		showMessage(IStatus.INFO, "Scan trace copied to the clipboard. It contains short redacted samples of server responses: review it before sharing."); //$NON-NLS-1$
 	}
 
 	private void showDetails() {
@@ -1097,7 +1097,7 @@ public class FuzzyFindView extends ViewPart {
 		} else {
 			boolean copied = false;
 			if (clipboard != null) {
-				clipboard.setContents(new Object[] { rec.id().qualifiedName() }, new Transfer[] { TextTransfer.getInstance() });
+				clipboard.setContents(new Object[] { org.brlog.fuzzyfind.model.SafeText.sanitizeName(rec.id().qualifiedName()) }, new Transfer[] { TextTransfer.getInstance() });
 				copied = true;
 			}
 			showMessage(IStatus.INFO, OpenFeedback.unsupportedWithCopy(r, copied));

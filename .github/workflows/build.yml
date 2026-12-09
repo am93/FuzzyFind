@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,8 +25,24 @@ jobs:
         run: mvn -B verify
       - name: Verify class file versions (max major 61 = Java 17)
         run: tools/check-bytecode.sh
+      - name: Package p2 repository as FuzzyFind_<version>.zip
+        id: package
+        run: |
+          set -euo pipefail
+          target='FuzzyFindRepository/target'
+          # Tycho names the repository zip <artifactId>-<version>[-SNAPSHOT].zip
+          zips=("$target"/*.zip)
+          [ "${#zips[@]}" -eq 1 ] || { echo "Expected exactly one Tycho zip in $target, found: ${zips[*]}" >&2; exit 1; }
+          version=$(basename "${zips[0]}" | sed -E 's/^.*-([0-9]+(\.[0-9]+)*)(-SNAPSHOT)?\.zip$/\1/')
+          case "$version" in [0-9]*) ;; *) echo "Cannot derive version from ${zips[0]}" >&2; exit 1;; esac
+          mkdir -p dist
+          (cd "$target/repository" && zip -qr "$GITHUB_WORKSPACE/dist/FuzzyFind_${version}.zip" .)
+          echo "file=dist/FuzzyFind_${version}.zip" >> "$GITHUB_OUTPUT"
       - name: Upload p2 repository
-        uses: actions/upload-artifact@v4
+        # archive: false (upload-artifact v7+) stores the file as-is; the artifact
+        # (and the downloaded file) is named after the file: FuzzyFind_<version>.zip
+        uses: actions/upload-artifact@v7
         with:
-          name: p2-repository
-          path: FuzzyFindRepository/target/repository
+          path: ${{ steps.package.outputs.file }}
+          archive: false
+          if-no-files-found: error

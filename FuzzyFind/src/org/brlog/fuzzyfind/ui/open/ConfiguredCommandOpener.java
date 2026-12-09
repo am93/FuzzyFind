@@ -68,7 +68,7 @@ public final class ConfiguredCommandOpener implements ArtifactOpener {
 		if (!s.isConfigured()) {
 			return OpenResult.unsupported(NoopOpener.MESSAGE);
 		}
-		String name = record.id().qualifiedName();
+		String name = org.brlog.fuzzyfind.model.SafeText.sanitizeName(record.id().qualifiedName());
 		String viewNote = ""; //$NON-NLS-1$
 		if (!s.viewId().isEmpty()) {
 			try {

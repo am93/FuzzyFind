@@ -12,7 +12,7 @@ If JDK 17 is not the default, set `JAVA_HOME` for the command, for example (macO
 `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home mvn -B clean verify`.
 
 Results: the p2 repository `FuzzyFindRepository/target/repository` (category "FuzzyFind") and its zip
-`FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.5.0-SNAPSHOT.zip`.
+`FuzzyFindRepository/target/org.brlog.fuzzyfind.repository-0.5.1-SNAPSHOT.zip`.
 Install: Help > Install New Software > Add > Local... > `FuzzyFindRepository/target/repository`, untick "Group items by
 category", tick FuzzyFind, restart, then Window > Show View > Other > FuzzyFind. See README.md for details, uninstall and
 the verification status.

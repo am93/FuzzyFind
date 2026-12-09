@@ -53,10 +53,17 @@ public final class ProfileCodec {
 	public static final class Decoded {
 		public final List<ServerProfile> profiles;
 		public final String lastSelectedId;
+		/** Number of stored profiles that were skipped because they were damaged or failed validation. */
+		public final int skipped;
 
 		Decoded(List<ServerProfile> profiles, String lastSelectedId) {
+			this(profiles, lastSelectedId, 0);
+		}
+
+		Decoded(List<ServerProfile> profiles, String lastSelectedId, int skipped) {
 			this.profiles = profiles;
 			this.lastSelectedId = lastSelectedId;
+			this.skipped = skipped;
 		}
 	}
 
@@ -77,6 +84,7 @@ public final class ProfileCodec {
 			return new Decoded(out, null); // unknown future format: treat as absent, do not guess
 		}
 		int count = parseInt(p.getProperty("count"), 0); //$NON-NLS-1$
+		int skipped = 0;
 		for (int i = 0; i < count; i++) {
 			String k = "p" + i + "."; //$NON-NLS-1$ //$NON-NLS-2$
 			try {
@@ -97,12 +105,17 @@ public final class ProfileCodec {
 						pk.add(s.trim());
 					}
 				}
-				out.add(b.excludedPackages(pk).build());
+				ServerProfile built = b.excludedPackages(pk).build();
+				if (ProfileValidator.hostError(built.host()) != null) {
+					skipped++; // a tampered or hand-edited host must never reach the connector
+					continue;
+				}
+				out.add(built);
 			} catch (RuntimeException e) {
-				// skip a damaged entry
+				skipped++; // skip a damaged entry
 			}
 		}
-		return new Decoded(out, p.getProperty("lastSelected")); //$NON-NLS-1$
+		return new Decoded(out, p.getProperty("lastSelected"), skipped); //$NON-NLS-1$
 	}
 
 	private static int parseInt(String s, int dflt) {

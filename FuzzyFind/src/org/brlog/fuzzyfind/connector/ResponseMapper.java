@@ -479,12 +479,18 @@ public final class ResponseMapper {
 		Map<String, String> out = new LinkedHashMap<>();
 		outer: for (Map.Entry<?, ?> e : m.entrySet()) {
 			String k = String.valueOf(e.getKey());
+			if (CredentialScrubber.isSensitiveKey(k)) {
+				continue; // never store values of password / user / url / host like attributes
+			}
 			for (String s : skipKeys) {
 				if (s.equals(k)) {
 					continue outer;
 				}
 			}
 			String v = scalar(e.getValue());
+			if (v != null) {
+				v = CredentialScrubber.scrub(v);
+			}
 			if (v != null && !v.isEmpty() && out.size() < MAX_ATTRS) {
 				out.put(prefix + k, v.length() > MAX_ATTR_VALUE ? v.substring(0, MAX_ATTR_VALUE) : v);
 			}

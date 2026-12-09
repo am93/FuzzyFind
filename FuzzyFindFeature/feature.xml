@@ -2,7 +2,7 @@
 <feature
       id="org.brlog.fuzzyfind.feature"
       label="FuzzyFind"
-      version="0.5.0.qualifier"
+      version="0.5.1.qualifier"
       provider-name="brlog">
 
    <description>

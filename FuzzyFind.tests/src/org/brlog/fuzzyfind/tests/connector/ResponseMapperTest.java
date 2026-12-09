@@ -1,6 +1,7 @@
 package org.brlog.fuzzyfind.tests.connector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -171,5 +172,25 @@ class ResponseMapperTest {
 		assertEquals(List.of("a.b:x", "c:y"), ResponseMapper.packageServices(j("{\"services\":[\"a.b:x\",\" c:y \"],\"version\":\"1\"}")));
 		assertTrue(ResponseMapper.packageServices(j("{\"services\":[]}")).isEmpty());
 		assertThrows(ConnectorException.class, () -> ResponseMapper.packageServices(j("{\"other\":1}")));
+	}
+
+	@Test
+	void adapterConnectionAttributesDoNotStoreSensitiveValues() throws Exception {
+		String json = "{\"connections\":[{\"name\":\"a.b:conn\",\"type\":\"JDBC\",\"password\":\"hunter2\","
+				+ "\"user\":\"scott\",\"dbUser\":\"x\",\"connectionURL\":\"jdbc:x://h/db\",\"serverName\":\"h1\","
+				+ "\"state\":\"enabled\",\"note\":\"see jdbc:oracle:thin:@db1:1521/X now\"}]}";
+		java.util.Map<String, String> attrs = ResponseMapper.adapterConnections(j(json)).get("a.b:conn");
+		assertEquals("JDBC", attrs.get("connection.type"));
+		assertEquals("enabled", attrs.get("connection.state"));
+		for (java.util.Map.Entry<String, String> e : attrs.entrySet()) {
+			String all = e.getKey() + "=" + e.getValue();
+			assertFalse(all.contains("hunter2") || all.contains("scott") || all.contains("jdbc:x") || all.contains("db1"),
+					all);
+		}
+		assertFalse(attrs.containsKey("connection.password"));
+		assertFalse(attrs.containsKey("connection.user"));
+		assertFalse(attrs.containsKey("connection.dbUser"));
+		assertFalse(attrs.containsKey("connection.connectionURL"));
+		assertFalse(attrs.containsKey("connection.serverName"));
 	}
 }

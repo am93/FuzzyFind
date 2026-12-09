@@ -209,3 +209,8 @@ server uses other key names than assumed). Scan report: "Type breakdown" lines (
 Sources: github.com/Codadilupo/SAG; github.com/IBM/WxMCPServer; github.com/Permafrost/Tundra; github.com/cpoder/wmscript;
 github.com/theo-ezell-ibm-1/WxCloudReadinessAnalyzer (`util/lookupAssetType`); github.com/MarcFriedhoff/JMSDemo (trigger node_type);
 IBM community "find whether the given service name is flow service or java service" (svc_type java / flow).
+
+## Network behaviour
+
+The connector uses the JDK `HttpClient` with the default `ProxySelector` (no explicit `.proxy(...)`), never follows redirects
+and talks only to the configured server. See [SECURITY.md](SECURITY.md).

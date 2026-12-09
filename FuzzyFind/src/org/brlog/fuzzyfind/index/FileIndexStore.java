@@ -204,7 +204,7 @@ public final class FileIndexStore implements IndexStore {
 		try {
 			lock.lock();
 			try {
-				Files.createDirectories(profileDir);
+				OwnerOnly.createDirectories(profileDir);
 				cleanupTemp();
 				long ptr = readPointer();
 				long max = Math.max(highestSeen, ptr);
@@ -214,7 +214,7 @@ public final class FileIndexStore implements IndexStore {
 				long number = max + 1;
 				Path tmp = locator.tempGenerationDir(profileId, number);
 				deleteRecursively(tmp);
-				Files.createDirectory(tmp);
+				OwnerOnly.createDirectory(tmp);
 				GenerationWriter w = new GenerationWriter(number, tmp);
 				ok = true;
 				return w;
@@ -264,6 +264,7 @@ public final class FileIndexStore implements IndexStore {
 			atomicMove(tmpDir, gen);
 			forceDirectory(profileDir);
 			Path ptmp = profileDir.resolve(CacheLocator.CURRENT_POINTER_FILE + ".tmp");
+			OwnerOnly.createFile(ptmp);
 			try (FileChannel ch = FileChannel.open(ptmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
 					StandardOpenOption.TRUNCATE_EXISTING)) {
 				ch.write(java.nio.ByteBuffer.wrap((number + "\n").getBytes(StandardCharsets.US_ASCII)));
@@ -383,11 +384,13 @@ public final class FileIndexStore implements IndexStore {
 	}
 
 	private static void copyDir(Path from, Path to) throws IOException {
-		Files.createDirectories(to);
+		OwnerOnly.createDirectories(to);
 		try (DirectoryStream<Path> ds = Files.newDirectoryStream(from)) {
 			for (Path p : ds) {
 				if (Files.isRegularFile(p)) {
-					Files.copy(p, to.resolve(p.getFileName().toString()));
+					Path target = to.resolve(p.getFileName().toString());
+					Files.copy(p, target);
+					OwnerOnly.restrictFile(target);
 				}
 			}
 		}

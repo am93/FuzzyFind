@@ -134,4 +134,15 @@ class ConfiguredCommandOpenerTest {
 		assertTrue(m.endsWith("Nope."));
 		assertEquals("Nope.", OpenFeedback.unsupportedWithCopy(OpenResult.unsupported("Nope."), false));
 	}
+
+	@Test
+	void serverSuppliedNameIsSanitizedBeforeClipboardAndCommandParameter() {
+		ArtifactRecord evil = ArtifactRecord
+				.builder(new ArtifactId("p", "Pkg", "ns:na\nme\u001b[2J;rm -rf ~"), "name").type(ArtifactType.SERVICE_FLOW)
+				.build();
+		ConfiguredCommandOpener o = opener(OpenerSettings.of("cmd.id", "nameParam", ""),
+				(c, p, v) -> log.add("run:" + v));
+		assertTrue(o.open(evil).isOpened());
+		assertEquals(List.of("clip:ns:name[2J;rm -rf ~", "run:ns:name[2J;rm -rf ~"), log);
+	}
 }

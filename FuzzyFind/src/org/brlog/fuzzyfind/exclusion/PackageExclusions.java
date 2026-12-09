@@ -26,7 +26,17 @@ import org.brlog.fuzzyfind.model.ServerProfile;
  */
 public final class PackageExclusions {
 	private static final int MEMO_LIMIT = 200_000;
-	private static final PackageExclusions NONE = new PackageExclusions(List.of(), Set.of());
+	/**
+	 * Cumulative wall-clock budget for ALL regex matching of one instance (one scan / view load): once spent, regex
+	 * rules no longer match (a warning is raised) so that a pathological pattern multiplied by many packages cannot
+	 * stall the scan thread.
+	 */
+	public static final long DEFAULT_TOTAL_BUDGET_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+	private static final PackageExclusions NONE = new PackageExclusions(List.of(), Set.of(), DEFAULT_TOTAL_BUDGET_NANOS);
+
+	private final long totalBudgetNanos;
+	private final java.util.concurrent.atomic.AtomicLong spentNanos = new java.util.concurrent.atomic.AtomicLong();
+	private volatile boolean budgetWarned;
 
 	private final Set<String> explicit;
 	private final List<Rule> rules = new ArrayList<>();
@@ -44,7 +54,8 @@ public final class PackageExclusions {
 		}
 	}
 
-	private PackageExclusions(List<ExclusionEntry> entries, Collection<String> explicit) {
+	private PackageExclusions(List<ExclusionEntry> entries, Collection<String> explicit, long totalBudgetNanos) {
+		this.totalBudgetNanos = totalBudgetNanos;
 		this.explicit = Collections.unmodifiableSet(new LinkedHashSet<>(explicit));
 		for (ExclusionEntry e : entries) {
 			if (!e.isEnabled()) {
@@ -73,7 +84,14 @@ public final class PackageExclusions {
 		if ((entries == null || entries.isEmpty()) && (explicit == null || explicit.isEmpty())) {
 			return NONE;
 		}
-		return new PackageExclusions(entries == null ? List.of() : entries, explicit == null ? Set.of() : explicit);
+		return new PackageExclusions(entries == null ? List.of() : entries, explicit == null ? Set.of() : explicit,
+				DEFAULT_TOTAL_BUDGET_NANOS);
+	}
+
+	/** As {@link #of(List, Collection)} with an explicit cumulative regex time budget in nanoseconds. */
+	public static PackageExclusions withTotalBudget(List<ExclusionEntry> entries, Collection<String> explicit, long totalBudgetNanos) {
+		return new PackageExclusions(entries == null ? List.of() : entries, explicit == null ? Set.of() : explicit,
+				totalBudgetNanos);
 	}
 
 	/** Global regex entries plus the profile's explicit list. */
@@ -134,6 +152,16 @@ public final class PackageExclusions {
 		if (r.timedOut) {
 			return false;
 		}
+		if (spentNanos.get() > totalBudgetNanos) {
+			if (!budgetWarned) {
+				budgetWarned = true;
+				warnings.add("Exclusion patterns were switched off for the rest of this pass because matching used up " //$NON-NLS-1$
+						+ "its total time budget (" + java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(totalBudgetNanos) //$NON-NLS-1$
+						+ " ms); remaining names are treated as not matching. Please simplify the patterns."); //$NON-NLS-1$
+			}
+			return false;
+		}
+		long t0 = System.nanoTime();
 		try {
 			return r.pattern.matcher(new BudgetedCharSequence(name)).matches();
 		} catch (MatchBudgetExceededException | StackOverflowError e) {
@@ -142,6 +170,8 @@ public final class PackageExclusions {
 					+ name + "' took too long (possible catastrophic backtracking). It is treated as not matching; " //$NON-NLS-1$
 					+ "please simplify it."); //$NON-NLS-1$
 			return false;
+		} finally {
+			spentNanos.addAndGet(System.nanoTime() - t0);
 		}
 	}
 

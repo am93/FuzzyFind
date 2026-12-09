@@ -136,4 +136,30 @@ class PackageExclusionsTest {
 		}
 		assertEquals(5, ex.countExcluded(List.of("Pkg0", "Pkg1", "Pkg2", "Pkg3", "Pkg4", "Pkg5")));
 	}
+
+	@Test
+	void cumulativeTimeBudgetSwitchesRegexRulesOffAndWarnsOnce() {
+		PackageExclusions ex = PackageExclusions.withTotalBudget(List.of(ExclusionEntry.enabled("Wm.*")), Set.of(), 1L);
+		assertTrue(ex.isExcluded("WmRoot")); // the first match is always evaluated and spends more than 1 ns
+		assertFalse(ex.isExcluded("WmOther")); // budget spent: regex rules no longer match
+		assertFalse(ex.isExcluded("WmThird"));
+		assertEquals(1, ex.warnings().size(), ex.warnings().toString());
+		assertTrue(ex.warnings().get(0).contains("total time budget"), ex.warnings().get(0));
+	}
+
+	@Test
+	void explicitProfileNamesAreStillExcludedAfterTheBudgetIsSpent() {
+		PackageExclusions ex = PackageExclusions.withTotalBudget(List.of(ExclusionEntry.enabled("Wm.*")), Set.of("Keep"), 1L);
+		ex.isExcluded("WmRoot");
+		assertTrue(ex.isExcluded("Keep"));
+	}
+
+	@Test
+	void generousBudgetDoesNotChangeNormalMatching() {
+		PackageExclusions ex = of("Wm.*");
+		for (int i = 0; i < 2000; i++) {
+			assertTrue(ex.isExcluded("Wm" + i));
+		}
+		assertTrue(ex.warnings().isEmpty());
+	}
 }
